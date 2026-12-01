@@ -39,5 +39,16 @@ export const config = {
   },
 
   apiUrl: process.env.API_URL || 'http://localhost:5000/api/v1',
+
+  // URL schemes the Google OAuth callback may redirect a mobile token to.
+  // Scheme-based (not domain-based) so it works without a custom domain.
+  // Expo Go's exp:// is allowed only in development.
+  mobileRedirectSchemes: (
+    process.env.MOBILE_REDIRECT_SCHEMES ||
+    (process.env.NODE_ENV === 'development' ? 'churchconnect,exp,exps' : 'churchconnect')
+  )
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
 };
 

@@ -72,11 +72,30 @@ router.post(
 
 // ─── Google OAuth ─────────────────────────────────────────────────────────────
 
+const DEFAULT_MOBILE_REDIRECT = 'churchconnect://auth/callback';
+
+// The JWT is appended to this URL, so only app-owned URL schemes are allowed.
+// Anything else (https://evil.example, javascript:, etc.) is rejected.
+const isAllowedMobileRedirect = (uri: string): boolean => {
+  try {
+    const url = new URL(uri);
+    const scheme = url.protocol.replace(/:$/, '').toLowerCase();
+    return config.mobileRedirectSchemes.includes(scheme) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+};
+
 // Step 1: Redirect to Google — encode source + redirect_uri in the state param
 // so they survive the round-trip through Google's servers.
 router.get('/google', (req, res, next) => {
   const source = (req.query.source as string) || 'web';
   const redirectUri = (req.query.redirect_uri as string) || '';
+
+  if (source === 'mobile' && redirectUri && !isAllowedMobileRedirect(redirectUri)) {
+    res.status(400).json({ success: false, error: 'Invalid redirect_uri' });
+    return;
+  }
 
   // Pack both values into the OAuth state so Google echoes them back
   const state = Buffer.from(JSON.stringify({ source, redirectUri })).toString('base64');
@@ -124,8 +143,14 @@ router.get(
     }
 
     if (source === 'mobile') {
-      const mobileRedirect = redirectUri || 'churchconnect://auth/callback';
-      return res.redirect(`${mobileRedirect}?token=${token}`);
+      // Re-check here too: the state param can be crafted by starting the
+      // Google flow directly, bypassing the check in step 1.
+      const mobileRedirect =
+        redirectUri && isAllowedMobileRedirect(redirectUri)
+          ? redirectUri
+          : DEFAULT_MOBILE_REDIRECT;
+      const separator = mobileRedirect.includes('?') ? '&' : '?';
+      return res.redirect(`${mobileRedirect}${separator}token=${token}`);
     }
 
     // Web redirect
