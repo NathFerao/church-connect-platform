@@ -1,36 +1,107 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Church Connect: Web Frontend
 
-## Getting Started
+The website for church members and admins. Built with Next.js 16 (App Router), React 19, Tailwind CSS v4 and shadcn/ui. It talks to the [backend API](../backend/README.md) and has no database or secrets of its own.
 
-First, run the development server:
+- Local URL: http://localhost:3000
+
+Go back to the [main README](../README.md) for the overall setup order. The backend must be running for the website to work.
+
+---
+
+## 1. Install
+
+Requires Node.js 20.9 or later.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cd web-frontend
+npm install
+cp .env.example .env.local     # Windows PowerShell: Copy-Item .env.example .env.local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 2. Environment variables
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+There's only one.
 
-## Learn More
+| Variable | Local value | Production value | What it does |
+|---|---|---|---|
+| `NEXT_PUBLIC_API_BASE` | `http://localhost:5000/api/v1` | `https://<your-api>.onrender.com/api/v1` | URL of the backend API, **including `/api/v1`**, with no trailing slash |
 
-To learn more about Next.js, take a look at the following resources:
+Notes:
+- The variable name is exactly `NEXT_PUBLIC_API_BASE`. Some older notes call it `NEXT_PUBLIC_API_URL`, which the code does **not** read. If it's missing, the site silently falls back to `http://localhost:5000/api/v1`.
+- `NEXT_PUBLIC_*` values are baked into the JavaScript **at build time**. After changing one, restart `npm run dev` locally, or **redeploy** on Vercel. Saving the variable isn't enough.
+- Never put secrets in a `NEXT_PUBLIC_*` variable, because anyone can read it in the browser.
+- `next-auth` is installed but not used. Login is handled by the backend's JWT, so no `NEXTAUTH_*` variables are needed.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 3. Run and build
 
-## Deploy on Vercel
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server with hot reload on http://localhost:3000 |
+| `npm run build` | Production build into `.next/`. Also checks TypeScript, so run it before pushing to catch errors Vercel would hit |
+| `npm start` | Serves the production build (run `npm run build` first) |
+| `npm run lint` | ESLint |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+From the repository root, `npm run dev:all` starts the backend and this site together.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Log in with a seeded account. See [backend/README.md → seed](../backend/README.md#load-sample-data-seed).
+
+---
+
+## 4. How it fits together
+
+```
+src/
+├── app/                 # One folder per page (App Router): login, dashboard, events, prayers, ...
+│   ├── admin/           # Admin pages: churches (super admin), members/role assignment (church admin)
+│   ├── auth/callback/   # Receives ?token= after Google sign-in
+│   └── unassigned/      # Shown to users who aren't in a church yet
+├── components/
+│   ├── layout/          # AppShell (login/church redirects), sidebar, header
+│   └── ui/              # shadcn/ui components
+├── lib/
+│   ├── api.ts           # axios instance: adds the login token, logs out on 401
+│   └── stores/          # Zustand: auth (user, church, token) and theme (colours, dark mode)
+└── providers/           # ThemeProvider: applies the church's brand colours
+```
+
+- **Login:** the token from `/auth/login`, or from Google via `/auth/callback?token=`, is saved in the auth store and sent as `Authorization: Bearer <token>` on every request.
+- **Church branding:** the logged-in user's church `primaryColor`, `secondaryColor` and `logoUrl` set the site's colours. Church admins change them on the Settings page.
+- **Google sign-in button:** it links to `${NEXT_PUBLIC_API_BASE}/auth/google`. Don't add `/api/v1` again.
+- **Adding shadcn components:** `npx shadcn@latest add <component>`. The configuration is in `components.json`.
+- A page that uses `useSearchParams()` must be wrapped in `<Suspense>`, or `next build` fails. See `app/reset-password/` for the pattern: the server `page.tsx` wraps the client `ResetPasswordForm.tsx`.
+
+---
+
+## 5. Deploying to Vercel
+
+[Vercel](https://vercel.com) hosts the website. The free Hobby plan is enough.
+
+1. Deploy the backend first, so you know its URL. See [backend/README.md → Render](../backend/README.md#9-deploying-to-render).
+2. Sign in to Vercel with GitHub → **Add New → Project** → import the repository.
+3. Settings:
+
+   | Setting | Value |
+   |---|---|
+   | Root Directory | `web-frontend` (select **Edit** next to it) |
+   | Framework Preset | Next.js (detected automatically) |
+   | Build / Output / Install commands | leave the defaults |
+
+4. **Environment Variables:** add `NEXT_PUBLIC_API_BASE` = `https://<your-api>.onrender.com/api/v1`.
+5. Select **Deploy**. Vercel gives you a URL such as `https://<project>.vercel.app`.
+6. **Go back to Render** and set `FRONTEND_URL` and `CORS_ORIGIN` to that exact URL, with no trailing slash. Add it to **Authorised JavaScript origins** in Google Cloud too. See [backend/README.md → Google](../backend/README.md#5-google-sign-in-oauth).
+
+From then on, **every push to `main` redeploys the site automatically**. Pull requests and other branches get their own preview URLs. Previews can't call the API unless you add their URLs to `CORS_ORIGIN`.
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Deployed site calls `localhost:5000` | `NEXT_PUBLIC_API_BASE` isn't set on Vercel or is misspelled. Fix it, then **Redeploy** |
+| CORS error | `CORS_ORIGIN` on Render doesn't exactly match the Vercel URL |
+| Build fails with "useSearchParams() should be wrapped in a suspense boundary" | See the Suspense note in section 4 |
+| First load is slow, then works | The free Render backend was asleep. See [Keep-alive](../backend/README.md#keep-alive) |
+| Google sign-in returns to the wrong site | `FRONTEND_URL` on Render is wrong |
