@@ -43,6 +43,24 @@ describe('api base URL', () => {
     expect(loadApi(true).defaults.baseURL).toBe(DEV_URL);
   });
 
+  it('uses EXPO_PUBLIC_DEV_API_URL in development when it is set', () => {
+    process.env.EXPO_PUBLIC_DEV_API_URL = 'http://10.0.2.2:5000/api/v1';
+    try {
+      expect(loadApi(true).defaults.baseURL).toBe('http://10.0.2.2:5000/api/v1');
+    } finally {
+      delete process.env.EXPO_PUBLIC_DEV_API_URL;
+    }
+  });
+
+  it('ignores EXPO_PUBLIC_DEV_API_URL in release builds', () => {
+    process.env.EXPO_PUBLIC_DEV_API_URL = 'http://10.0.2.2:5000/api/v1';
+    try {
+      expect(loadApi(false).defaults.baseURL).toBe(PROD_URL);
+    } finally {
+      delete process.env.EXPO_PUBLIC_DEV_API_URL;
+    }
+  });
+
   it('uses the production Render URL when __DEV__ is false', () => {
     expect(loadApi(false).defaults.baseURL).toBe(PROD_URL);
   });

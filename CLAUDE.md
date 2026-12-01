@@ -26,6 +26,14 @@ npm run dev:web        # web only
 npm run dev:all        # both
 ```
 
+Setup scripts (`scripts/`, Node built-ins only so they run before any `npm install`; shared helpers in `scripts/lib.js`):
+```
+npm run setup:local    # interactive: writes the 3 env files, npm install x4, DB (Docker or own Postgres), migrate + seed, starts api/web/Expo
+npm run start:local    # same as setup:local --start: no prompts or installs, just DB + migrate deploy + start
+npm run setup:prod     # prints Render/Vercel/Google/EAS values; optional migrate + seed against Neon. Deploys nothing
+```
+`setup:local` saves non-secret answers in `.local-setup.json` (git-ignored) and edits env files in place (`writeEnv` keeps other keys). The web port must stay 3000 because dev CORS only allows it. If you add an env var the local setup should ask for, add it to `askEverything`/`writeEnvFiles` in `scripts/setup-local.js` too.
+
 Backend (`cd backend`):
 ```
 npm run dev              # nodemon + ts-node src/server.ts, port 5000
@@ -89,7 +97,7 @@ The two clients mirror each other:
 
 - An axios instance (`web-frontend/src/lib/api.ts`, `mobile-app/src/services/api.ts`) attaches the JWT Bearer token and clears auth on 401.
   - Web reads its base URL from `NEXT_PUBLIC_API_BASE` (default `http://localhost:5000/api/v1`) and keeps the token in the Zustand auth store.
-  - Mobile keeps the token in `expo-secure-store` (`auth_token`). Its base URL is hardcoded: a LAN IP when `__DEV__`, otherwise the Render production URL. Update the LAN IP to test against a local backend from a device.
+  - Mobile keeps the token in `expo-secure-store` (`auth_token`). Its base URL is `EXPO_PUBLIC_DEV_API_URL` (falling back to a hardcoded LAN IP) when `__DEV__`, otherwise the hardcoded Render production URL. Release builds never read the env var.
 - `auth.store.ts` holds the user and their `church`. `theme.store.ts` holds dark mode.
 - **Per-church theming**: the church's `primaryColor` / `secondaryColor` / `logoUrl` drive the UI theme. Web uses `providers/ThemeProvider.tsx` with `useThemeStore.refresh()` reading from the auth store. Mobile uses `hooks/useChurchTheme.ts`, which builds a Paper MD3 theme. Brand colours come from these hooks and stores. Don't hardcode them.
 - Web: App Router pages under `src/app/<feature>/page.tsx`, wrapped by `components/layout/AppShell.tsx`, which handles the auth and unassigned redirects. shadcn components are in `components/ui`, configured in `components.json`. A page that calls `useSearchParams()` needs a `<Suspense>` boundary: keep `page.tsx` as a server wrapper and put the client logic in a separate `'use client'` component, as `reset-password/` does with `ResetPasswordForm.tsx`.
@@ -123,7 +131,7 @@ Run `npm test` at the root for all three apps, or `npm test` inside one app.
 ### Env var inconsistencies (verify before relying on them)
 
 - Web code reads `NEXT_PUBLIC_API_BASE` and falls back to localhost. Older notes say Vercel sets `NEXT_PUBLIC_API_URL`. If only the latter is set, production silently uses the fallback.
-- Mobile login and register screens read `EXPO_PUBLIC_API_URL` for OAuth, but `src/services/api.ts` hardcodes its base URL by `__DEV__` and ignores the env var.
+- Mobile login and register screens read `EXPO_PUBLIC_API_URL` for OAuth, but `src/services/api.ts` ignores it: it reads `EXPO_PUBLIC_DEV_API_URL` in development only and hardcodes the production URL.
 
 ## Status
 

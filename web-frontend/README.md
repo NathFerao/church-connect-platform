@@ -6,6 +6,8 @@ The website for church members and admins. Built with Next.js 16 (App Router), R
 
 Go back to the [main README](../README.md) for the overall setup order. The backend must be running for the website to work.
 
+> **Shortcut:** `npm run setup:local` at the repository root writes `.env.local` and starts the website together with the backend ([main README → One-command local setup](../README.md#3-one-command-local-setup-recommended)).
+
 ---
 
 ## 1. Install

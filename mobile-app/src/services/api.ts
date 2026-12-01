@@ -1,8 +1,11 @@
 import axios from 'axios';
 import * as SecureStore from 'expo-secure-store';
 
+// Development URL: EXPO_PUBLIC_DEV_API_URL from mobile-app/.env (written by `npm run setup:local`),
+// else the fallback LAN IP. Release builds always use the production URL, so a local .env can
+// never leak into an EAS build or OTA update.
 export const API_BASE_URL = __DEV__
-  ? 'http://192.168.0.35:5000/api/v1'   // Local dev — your machine's LAN IP
+  ? process.env.EXPO_PUBLIC_DEV_API_URL || 'http://192.168.0.35:5000/api/v1' // Local dev — your machine's LAN IP
   : 'https://church-connect-api-qylf.onrender.com/api/v1'; // Production
 
 /** Scheme + host (+ port) of the API, e.g. `https://host` for `https://host/api/v1`. Uploads are served from here. */

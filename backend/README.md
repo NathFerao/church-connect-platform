@@ -7,6 +7,8 @@ The REST API used by the website and the mobile app. Built with Node.js, Express
 
 Go back to the [main README](../README.md) for the overall setup order.
 
+> **Shortcut:** `npm run setup:local` at the repository root writes `.env`, installs packages, creates the tables, seeds the database and starts everything ([main README → One-command local setup](../README.md#3-one-command-local-setup-recommended)). For production, `npm run setup:prod` prints the Render env vars for you ([main README → Production setup assistant](../README.md#production-setup-assistant)). The sections below cover the same things by hand.
+
 ---
 
 ## 1. Install

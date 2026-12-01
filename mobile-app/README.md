@@ -26,12 +26,15 @@ cp .env.example .env       # Windows PowerShell: Copy-Item .env.example .env
 
 ## 2. Configure the API address
 
-The app reads the API address from **two places**. Set both.
+> **Shortcut:** `npm run setup:local` at the repository root asks where you'll run the app (phone, Android emulator or iOS simulator), writes `EXPO_PUBLIC_DEV_API_URL` into `.env` for you, and starts Expo in Expo Go mode. See the [main README → One-command local setup](../README.md#3-one-command-local-setup-recommended).
+
+The app reads the API address from these places:
 
 | Where | Used for | What to set |
 |---|---|---|
-| `src/services/api.ts` → `API_BASE_URL` | **All normal API calls** | It switches automatically: the first URL is used while developing (`__DEV__`), the second in release builds. Set the development URL to **your computer's LAN IP**, and the production URL to your Render API |
-| `.env` → `EXPO_PUBLIC_API_URL` | The Google sign-in buttons | Your Render API URL (Google sign-in needs the hosted API; see section 5) |
+| `.env` → `EXPO_PUBLIC_DEV_API_URL` | **All normal API calls in development** (`__DEV__`) | The local backend as the device sees it (table below). If it isn't set, the app uses the fallback LAN IP in `src/services/api.ts` |
+| `src/services/api.ts` → `API_BASE_URL` | **All normal API calls in release builds** | The production URL (your Render API). Release builds ignore `EXPO_PUBLIC_DEV_API_URL`, so a local `.env` never leaks into an EAS build or OTA update |
+| `.env` → `EXPO_PUBLIC_API_URL` | The Google sign-in buttons | Optional. Leave it unset to use the production URL built into the screens (Google sign-in needs the hosted API; see section 5) |
 
 All values include `/api/v1`, for example `https://<your-api>.onrender.com/api/v1`.
 
@@ -39,7 +42,7 @@ All values include `/api/v1`, for example `https://<your-api>.onrender.com/api/v
 
 `localhost` on the phone means the phone itself, not your computer. Use:
 
-| Running on | Development URL in `api.ts` |
+| Running on | `EXPO_PUBLIC_DEV_API_URL` |
 |---|---|
 | Real phone on the **same Wi-Fi** as your computer | `http://<your-computer-LAN-IP>:5000/api/v1` |
 | Android emulator | `http://10.0.2.2:5000/api/v1` (the emulator's alias for your computer) |
@@ -217,7 +220,7 @@ What's already in the code:
 
 | Symptom | Fix |
 |---|---|
-| "Network Error" on login | The phone can't reach the API. Check the development URL in `api.ts` uses the LAN IP, the phone is on the same Wi-Fi, the firewall allows port 5000, and `http://<LAN-IP>:5000/health` opens in the phone's browser |
+| "Network Error" on login | The phone can't reach the API. Check `EXPO_PUBLIC_DEV_API_URL` in `.env` uses the LAN IP (restart with `npx expo start -c` after changing it), the phone is on the same Wi-Fi, the firewall allows port 5000, and `http://<LAN-IP>:5000/health` opens in the phone's browser |
 | Works on the emulator, not on the phone (or the other way round) | They need different URLs. See the table in section 2 |
 | Google sign-in opens, then nothing happens | You're in Expo Go (use a development build), or the app isn't using the hosted API |
 | Changed `.env` but nothing changed | Restart with `npx expo start -c` |

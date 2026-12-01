@@ -39,3 +39,7 @@ logs/
 # Uploads
 uploads/
 temp/
+
+# Local setup script state and production setup output (contains secrets)
+.local-setup.json
+production-setup.local.txt

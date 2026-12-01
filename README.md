@@ -61,6 +61,60 @@ git clone <your-repo-url> church-connect-platform
 cd church-connect-platform
 ```
 
+## 3. One-command local setup (recommended)
+
+After cloning, run this one command from the repository root:
+
+```bash
+npm run setup:local
+```
+
+It needs only Node.js, plus Docker Desktop if you want it to run the database for you. It asks a few questions, waits for each answer, and then does everything else:
+
+1. Checks Node.js, npm and Docker.
+2. Asks for the details it needs (the answer in `[brackets]` is the default, so press Enter to accept it):
+   - **Database:** a Docker container (recommended), or a PostgreSQL server already installed on your computer (host, port, user, password, database name). The database is created if it doesn't exist.
+   - **Redis** (Docker only, optional).
+   - **Sample data:** a sample church and a login for every role.
+   - **Google sign-in** (optional): client ID and secret. It shows the URLs to register in Google Cloud.
+   - **Email for password resets** (optional): Mailtrap, Gmail or any SMTP server.
+   - **Mobile app:** a phone with Expo Go (it detects your computer's network address), an Android emulator, an iOS simulator (macOS only), or no mobile app.
+3. Writes `backend/.env`, `web-frontend/.env.local` and `mobile-app/.env`. It generates a random `JWT_SECRET`, and keeps any other values already in those files.
+4. Runs `npm install` in each app.
+5. Starts the database, creates the tables (`prisma migrate deploy`) and loads the sample data.
+6. Starts the backend (port 5000) and the website (port 3000), waits until both respond, opens http://localhost:3000/login in your browser and prints the sample logins. If you chose a mobile target, Expo then starts and shows a QR code.
+
+Press **Ctrl+C** to stop everything.
+
+| Command | What it does |
+|---|---|
+| `npm run setup:local` | Full setup, then starts everything. On later runs it shows your saved answers and asks whether to reuse them. Run it again after `git pull` to pick up new packages and migrations |
+| `npm run start:local` | Skips the questions and installs. Starts the database (if it's in Docker), applies any new migrations and starts all the apps |
+| `npm run setup:local -- --reconfigure` | Asks every question again, for example to switch databases or change the phone's network address |
+| `npm run setup:local -- --no-start` | Sets everything up but doesn't start the apps |
+| `npm run setup:local -- --no-open` | Doesn't open the browser |
+
+Your answers are saved in `.local-setup.json` and the three env files. All of them are git-ignored.
+
+**What it can't do for you:**
+- **Install Node.js, Docker Desktop, PostgreSQL, Android Studio or Xcode.** Install them yourself (section 1). If Docker is installed but not running, the script asks you to start it and waits.
+- **Open the Windows firewall** for a phone. The phone has to reach your computer on ports 5000 (API) and 8081 (Expo). Allow Node.js on private networks when Windows asks. To check, open `http://<your-computer-IP>:5000/health` in the phone's browser.
+- **Google sign-in on the mobile app against your local backend.** Google won't redirect to a LAN address, so this only works against the hosted API (see [mobile-app/README.md → Google sign-in](mobile-app/README.md#5-google-sign-in-on-mobile)). Email and password login works everywhere.
+- **Expo Go version:** the Expo Go app in the stores only supports the newest Expo SDK. This project uses SDK 54. If Expo Go says the project is incompatible, install the matching Expo Go from https://expo.dev/go. Android emulators get the right version automatically. Or use a development build ([mobile-app/README.md → Option B](mobile-app/README.md#option-b-development-build-full-app-including-google-sign-in)).
+
+| Problem | Fix |
+|---|---|
+| "Port 5432 is already used by another program" | A PostgreSQL installed on your computer is using the port Docker needs. Stop it, or run `npm run setup:local -- --reconfigure` and choose "PostgreSQL already installed" |
+| "Port 5000 / 3000 is already in use" | A previous run is still going. Close that terminal (or stop the process) and run the command again |
+| "Creating the tables failed" | Wrong database details, or the user can't create databases. Run with `--reconfigure` and re-enter them |
+| Phone shows "Network Error" | Wrong network address (run `--reconfigure` and pick the Wi-Fi one), the phone is on a different Wi-Fi, or the firewall is blocking port 5000 |
+
+The rest of this README explains the same steps done by hand.
+
+---
+
+## 4. Manual setup: install the dependencies
+
 Install the dependencies. Each app has its own, so run `npm install` in all four places:
 
 ```bash
@@ -72,7 +126,7 @@ cd mobile-app   && npm install && cd ..
 
 ---
 
-## 3. Quick start: run everything locally
+## 5. Manual setup: run everything locally
 
 ### Step 1: Start the database
 
@@ -133,7 +187,7 @@ The mobile app needs extra setup: your computer's network IP, plus an emulator o
 
 ---
 
-## 4. Where keys and secrets go
+## 6. Where keys and secrets go
 
 None of these files are committed to git (they're in `.gitignore`). Each app has a `.env.example` to copy from.
 
@@ -155,7 +209,7 @@ Optional features and where to set them up:
 
 ---
 
-## 5. Deploying to production
+## 7. Deploying to production
 
 Deploy in this order, because each step needs a URL from the one before it:
 
@@ -165,6 +219,22 @@ Deploy in this order, because each step needs a URL from the one before it:
 4. **Website on Vercel**: set the API URL, deploy, then put the Vercel URL back into Render's `FRONTEND_URL` and `CORS_ORIGIN`. See [web-frontend/README.md → Deploying to Vercel](web-frontend/README.md#5-deploying-to-vercel).
 5. **Mobile app on EAS**: point it at the Render API and build an APK. See [mobile-app/README.md → Building with EAS](mobile-app/README.md#6-building-with-eas).
 6. **Optional: reset links open the app.** Copy the app's signing fingerprint from `npx eas-cli credentials` into `ANDROID_CERT_SHA256` on Vercel, redeploy, then rebuild the APK. Without this, reset links open the website. See [mobile-app/README.md → Password-reset links open the app](mobile-app/README.md#password-reset-links-open-the-app-android-app-links).
+
+### Production setup assistant
+
+```bash
+npm run setup:prod
+```
+
+A one-command production deploy isn't possible. Creating the Neon database, the Render service (Render has to be connected to GitHub in its dashboard), the Vercel project, the Google OAuth client (Google has no API for creating one) and the Expo account all happen in those services' own dashboards. So production keeps the steps above. This assistant fills in the values for you:
+
+- It asks once for the Neon connection string, the Render and Vercel URLs (leave either blank if you don't have it yet), and optionally Google sign-in, email and the Android signing fingerprint.
+- It generates a production `JWT_SECRET`.
+- It prints, in deploy order: the Render settings and env vars (paste them into Render's **Add from .env**), the Vercel env vars, the Google Cloud URIs, and which mobile files need the new URLs (only when they differ from the current deployment) along with the EAS commands.
+- Optionally, it saves all of that to `production-setup.local.txt`. The file is git-ignored but contains secrets, so delete it afterwards.
+- Optionally, it creates the tables in the Neon database and loads the starter accounts. A brand-new database needs this for its first super admin. The seeded passwords are public, so change them straight away.
+
+It never deploys anything or changes any source files. The existing deployment doesn't need it: pushing to `main` keeps redeploying as before.
 
 ### Updating an existing deployment
 
@@ -183,7 +253,7 @@ After the first setup, both Render and Vercel redeploy automatically whenever yo
 
 ---
 
-## 6. Running the tests
+## 8. Running the tests
 
 Each app has its own automated tests. None of them need the backend running, a database or any keys.
 
@@ -202,7 +272,7 @@ Run them before pushing to `main`, because a push deploys straight to Render and
 
 ---
 
-## 7. Common problems
+## 9. Common problems
 
 | Symptom | Cause and fix |
 |---|---|
