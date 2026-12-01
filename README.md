@@ -171,7 +171,26 @@ After the first setup, both Render and Vercel redeploy automatically whenever yo
 
 ---
 
-## 6. Common problems
+## 6. Running the tests
+
+Each app has its own automated tests. None of them need the backend running, a database or any keys.
+
+```bash
+npm test                # from the repository root: backend, then web, then mobile
+npm run test:backend    # just one app (also test:web, test:mobile)
+```
+
+| App | What's tested | Details |
+|---|---|---|
+| Backend | Every API endpoint against a real throwaway PostgreSQL that starts automatically: permissions, church isolation, validation, recurring events, password reset, uploads, rate limits | [backend/tests/README.md](backend/tests/README.md) |
+| Web | Stores, API client, login/redirect logic and each page, with the API mocked | [web-frontend/README.md](web-frontend/README.md#testing) |
+| Mobile | Stores, API client, navigation and each screen, with the API mocked | [mobile-app/README.md](mobile-app/README.md#8-testing) |
+
+Run them before pushing to `main`, because a push deploys straight to Render and Vercel.
+
+---
+
+## 7. Common problems
 
 | Symptom | Cause and fix |
 |---|---|

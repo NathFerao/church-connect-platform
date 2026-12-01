@@ -9,6 +9,7 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config/constants';
 import { JwtPayload } from '../types';
 import { User } from '@prisma/client';
+import { appendToken, isAllowedMobileRedirect, resolveMobileRedirect } from '../utils/oauth';
 
 const router = Router();
 const authController = new AuthController();
@@ -72,20 +73,6 @@ router.post(
 
 // ─── Google OAuth ─────────────────────────────────────────────────────────────
 
-const DEFAULT_MOBILE_REDIRECT = 'churchconnect://auth/callback';
-
-// The JWT is appended to this URL, so only app-owned URL schemes are allowed.
-// Anything else (https://evil.example, javascript:, etc.) is rejected.
-const isAllowedMobileRedirect = (uri: string): boolean => {
-  try {
-    const url = new URL(uri);
-    const scheme = url.protocol.replace(/:$/, '').toLowerCase();
-    return config.mobileRedirectSchemes.includes(scheme) && !url.username && !url.password;
-  } catch {
-    return false;
-  }
-};
-
 // Step 1: Redirect to Google — encode source + redirect_uri in the state param
 // so they survive the round-trip through Google's servers.
 router.get('/google', (req, res, next) => {
@@ -145,12 +132,7 @@ router.get(
     if (source === 'mobile') {
       // Re-check here too: the state param can be crafted by starting the
       // Google flow directly, bypassing the check in step 1.
-      const mobileRedirect =
-        redirectUri && isAllowedMobileRedirect(redirectUri)
-          ? redirectUri
-          : DEFAULT_MOBILE_REDIRECT;
-      const separator = mobileRedirect.includes('?') ? '&' : '?';
-      return res.redirect(`${mobileRedirect}${separator}token=${token}`);
+      return res.redirect(appendToken(resolveMobileRedirect(redirectUri), token));
     }
 
     // Web redirect

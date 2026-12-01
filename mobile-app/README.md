@@ -188,3 +188,36 @@ Installed apps on the matching channel download the update the next time they st
 | Changed `.env` but nothing changed | Restart with `npx expo start -c` |
 | `eas update` published but the app doesn't change | The build has no channel, or a different `version` / runtime. See section 6 |
 | Release APK can't connect | The production URL in `api.ts` is wrong, or the Render API is asleep (first request ~50 s) |
+
+---
+
+## 8. Testing
+
+Unit and screen tests use [jest-expo](https://docs.expo.dev/develop/unit-testing/) and React Native Testing Library. They run in Node: no device, emulator or backend needed.
+
+```bash
+npm test             # run every test once
+npm run test:watch   # re-run tests as files change
+npm run typecheck    # tsc --noEmit over the app and the tests
+npx jest __tests__/screens/EventsScreen.test.tsx   # one file
+```
+
+Tests live in `__tests__/`, mirroring `src/` (`services/`, `stores/`, `hooks/`, `theme/`, `navigation/`, `screens/`). Shared helpers are in `__tests__/helpers/`. Global mocks are in `jest.setup.js` (SecureStore, AsyncStorage, expo-web-browser, expo-linking, safe area, icons, date picker).
+
+The axios instance in `src/services/api.ts` is always mocked in screen tests, so no test hits the network. Add this to a new screen test:
+```ts
+jest.mock('../../src/services/api', () => require('../helpers/apiMock'));
+```
+List responses use the real backend shape, `{ success, data: { data: [...], pagination } }` (`paginated()` in `helpers/fixtures.ts`).
+
+What's covered:
+- **API client**: dev vs production base URL (`__DEV__`), the `auth_token` Bearer header, a 401 deleting the token
+- **Stores**: auth `setAuth` / `updateUser` / `logout` / `loadToken` with the SecureStore keys; dark mode persisted in AsyncStorage
+- **Theme**: `getColors`, `useAppTheme`, `useChurchTheme` (church colours, defaults, dark vs light)
+- **Navigation**: no token → Login; token without a church → Unassigned; token with a church → main tabs
+- **Auth screens**: email login, Google sign-in URL and token exchange, register validation, forgot and reset password
+- **Feature screens**: Dashboard counts; Announcements, Prayers, Testimonies and Events lists and create payloads; which roles see create buttons; event register and leave; members search and role filter; More menu; Settings profile, password, dark mode and sign out
+
+Tests tagged `[#N]` in their names describe agreed behaviour that is still waiting for a fix, and they fail until that fix lands.
+
+`it.todo` entries mark behaviour that looks wrong or unclear and still needs a decision. They show up as "todo" in the summary and don't fail the run.

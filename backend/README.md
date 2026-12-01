@@ -194,8 +194,8 @@ Mailtrap catches every email in a web inbox, and nothing reaches real people.
 | `npm run prisma:generate` | Regenerate the Prisma client |
 | `npm run prisma:seed` | Load sample data |
 | `npm run prisma:studio` | Database browser |
-
-There are no automated tests yet. `npm test` only prints a message.
+| `npm test` | Runs the automated tests against a throwaway database (no setup needed). See [tests/README.md](tests/README.md) |
+| `npm run typecheck` | TypeScript check of `src/` and `tests/` |
 
 On startup you should see:
 ```

@@ -90,7 +90,15 @@ The two clients mirror each other:
 - Web: App Router pages under `src/app/<feature>/page.tsx`, wrapped by `components/layout/AppShell.tsx`, which handles the auth and unassigned redirects. shadcn components are in `components/ui`, configured in `components.json`. A page that calls `useSearchParams()` needs a `<Suspense>` boundary: keep `page.tsx` as a server wrapper and put the client logic in a separate `'use client'` component, as `reset-password/` does with `ResetPasswordForm.tsx`.
 - Mobile: all navigation lives in `src/navigation/AppNavigator.tsx`. Its root stack picks one of three branches: `Auth` (no token), `UnassignedRoot` (token but no churchId) or `MainRoot` (bottom tabs, where `More` opens a stack with Members and Settings). Screens are in `src/screens/`.
 - Mobile dark mode: screens read `isDark` from `useThemeStore` and style with `getColors(isDark)` from `src/theme/colors.ts`, or with the `useAppTheme` hook. Dark mode is persisted in AsyncStorage, and auth data (`auth_token`, `auth_user`, `auth_church`) in SecureStore.
-- Both clients gate create and admin actions on the roles `SUPER_ADMIN`, `CHURCH_ADMIN`, `PASTOR` and `LEADER`.
+- Creating announcements and events is limited to `CHURCH_ADMIN`, `PASTOR` and `LEADER`, on the backend (`authorize`) and in the web UI. `SUPER_ADMIN` is not included, and whether that's intended is undecided. Prayers and testimonies can be created by any church member.
+
+## Tests
+
+Run `npm test` at the root for all three apps, or `npm test` inside one app.
+- `backend/tests/`: Jest and Supertest against a throwaway embedded Postgres. Global setup migrates it, `helpers/fixtures.ts` builds a two-church world, and the setup files switch off the rate limiter and email. Details are in `backend/tests/README.md`.
+- `web-frontend/tests/`: Vitest and Testing Library with the API mocked.
+- `mobile-app/__tests__/`: jest-expo and React Native Testing Library with the API mocked.
+- Tests named `[#N] …` encode behaviour the user has decided on. Many of them fail until the matching fix lands. Make them pass by changing `src`, not by editing the test. `it.todo` marks behaviour still waiting on a decision.
 
 ## Deployment
 

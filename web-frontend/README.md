@@ -49,6 +49,27 @@ From the repository root, `npm run dev:all` starts the backend and this site tog
 
 Log in with a seeded account. See [backend/README.md → seed](../backend/README.md#load-sample-data-seed).
 
+### Testing
+
+| Command | What it does |
+|---|---|
+| `npm test` | Runs the whole test suite once (Vitest + Testing Library in jsdom). No backend or network needed |
+| `npm run test:watch` | Same, re-running on file changes |
+| `npx vitest run tests/app/events` | Runs one folder or file |
+| `npm run typecheck` | `tsc --noEmit` over the app and the tests |
+
+Tests live in `tests/`, mirroring `src/` (they can't go in `src/app`, where Next would treat them as routes). What they cover:
+
+- `lib/api.ts`: default base URL, `Authorization: Bearer` from the auth store, logout on 401 only.
+- Stores: auth set/logout/sessionStorage persistence; theme defaults, `refresh()` from the church, dark mode toggle and persistence.
+- Layout: `AppShell` redirects (`/login`, `/unassigned`), sidebar admin sections by role, `ThemeProvider` CSS variables.
+- Auth pages: login (incl. the Google URL not repeating `/api/v1`), register, forgot/reset password, `/auth/callback`, unassigned.
+- Feature pages: announcements, prayers, testimonies, events (incl. recurrence payloads, edit/delete series), members, dashboard, settings (profile, church colours/logo), and the admin members/churches pages. Each checks that the list renders the backend's `{ success, data: { data, pagination } }` shape, that forms post the expected payload, and which roles see create/admin controls.
+
+How it's wired: `vitest.config.mts` sets the `@/` alias and jsdom. `tests/setup.ts` mocks `next/navigation`, `next/link` and `react-hot-toast` for every test. Page tests mock `@/lib/api` with `tests/mocks/api.ts`, so nothing hits the network. Use `loginAs(role)` from `tests/utils/auth.ts` to set the logged-in user.
+
+Tests tagged `[#N]` (for example `[#15]`) describe agreed behaviour awaiting a fix and fail until it lands.
+
 ---
 
 ## 4. How it fits together

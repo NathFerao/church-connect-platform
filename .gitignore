@@ -9,6 +9,9 @@ yarn-error.log*
 .env.local
 .env.*.local
 
+# Test coverage reports
+coverage/
+
 # Build outputs
 dist/
 build/
