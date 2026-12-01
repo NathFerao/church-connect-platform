@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import multer from 'multer';
 import { AppError } from '../utils/errors';
 import { errorResponse } from '../utils/helpers';
 import { logger } from '../utils/logger';
@@ -18,6 +19,13 @@ export const errorHandler = (
     return res.status(err.statusCode).json(
       errorResponse(err.message)
     );
+  }
+
+  // Upload limits (e.g. a logo over 5 MB) are the client's fault, not ours
+  if (err instanceof multer.MulterError) {
+    const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    const message = err.code === 'LIMIT_FILE_SIZE' ? 'File is too large (max 5 MB)' : err.message;
+    return res.status(status).json(errorResponse(message));
   }
 
   logger.error(`Unexpected Error: ${err.message}`, {

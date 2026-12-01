@@ -41,7 +41,7 @@ describe('AnnouncementsScreen', () => {
   it('lists announcements from the paginated response', async () => {
     await renderAs('MEMBER');
 
-    expect(api.get).toHaveBeenCalledWith('/announcements?limit=50');
+    expect(api.get).toHaveBeenCalledWith('/announcements?limit=20&page=1');
     expect(screen.getByText('Choir Practice')).toBeTruthy();
     expect(screen.getByText('Bring a dish to share')).toBeTruthy();
     expect(screen.getByText('HIGH')).toBeTruthy();

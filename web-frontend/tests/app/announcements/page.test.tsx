@@ -40,7 +40,7 @@ describe('announcements page', () => {
     expect(screen.getByText('Bring a dish')).toBeInTheDocument();
     expect(screen.getByText('HIGH')).toBeInTheDocument();
     expect(screen.getByText(/By Pat Pastor/)).toBeInTheDocument();
-    expect(apiMock.get).toHaveBeenCalledWith('/announcements?limit=50&sortBy=createdAt&sortOrder=desc');
+    expect(apiMock.get).toHaveBeenCalledWith('/announcements?page=1&limit=20&sortBy=createdAt&sortOrder=desc');
   });
 
   it('shows the empty state', async () => {

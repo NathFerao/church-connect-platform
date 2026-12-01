@@ -43,7 +43,7 @@ describe('prayers page', () => {
     expect(screen.getByText('Health')).toBeInTheDocument();
     expect(screen.getByText(/Sam Member/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '3' })).toBeInTheDocument();
-    expect(apiMock.get).toHaveBeenCalledWith('/prayers?limit=50&sortBy=createdAt&sortOrder=desc');
+    expect(apiMock.get).toHaveBeenCalledWith('/prayers?page=1&limit=20&sortBy=createdAt&sortOrder=desc');
   });
 
   it('hides the requester for anonymous requests and marks answered ones', async () => {

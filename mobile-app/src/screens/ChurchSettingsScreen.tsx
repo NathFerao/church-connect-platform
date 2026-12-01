@@ -8,6 +8,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { MoreStackParamList } from '../navigation/AppNavigator';
 import api from '../services/api';
+import { assetUrl } from '../utils/assetUrl';
 import { useAuthStore } from '../stores/auth.store';
 import { useAppTheme } from '../hooks/useAppTheme';
 
@@ -195,7 +196,7 @@ export default function ChurchSettingsScreen({ navigation }: Props) {
           <View style={styles.logoRow}>
             <TouchableOpacity onPress={handlePickLogo} disabled={uploadingLogo} style={styles.logoContainer}>
               {logoUri ? (
-                <Image source={{ uri: logoUri }} style={styles.logoImage} resizeMode="contain" />
+                <Image testID="church-logo" source={{ uri: assetUrl(logoUri)! }} style={styles.logoImage} resizeMode="contain" />
               ) : (
                 <View style={[styles.logoPlaceholder, { backgroundColor: `${primary}15`, borderColor: `${primary}40` }]}>
                   <Icon source="image-plus" size={36} color={primary} />

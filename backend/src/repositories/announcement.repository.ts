@@ -1,7 +1,26 @@
-import { Announcement } from '@prisma/client';
+import { Announcement, Prisma } from '@prisma/client';
 import prisma from '../config/database';
 import { BaseRepository } from './base.repository';
 import { PaginationParams } from '../types';
+
+/**
+ * Announcements a viewer may see. Staff see everything; everyone else sees
+ * only published ones whose publishAt has passed and that haven't expired.
+ * The list and its count must use the same filter so pagination adds up.
+ */
+const visibleWhere = (churchId: string, includeUnpublished: boolean): Prisma.AnnouncementWhereInput => {
+  if (includeUnpublished) return { churchId };
+
+  const now = new Date();
+  return {
+    churchId,
+    isPublished: true,
+    AND: [
+      { OR: [{ publishAt: { lte: now } }, { publishAt: null }] },
+      { OR: [{ expiresAt: { gte: now } }, { expiresAt: null }] },
+    ],
+  };
+};
 
 export class AnnouncementRepository extends BaseRepository<Announcement> {
   constructor() {
@@ -15,26 +34,8 @@ export class AnnouncementRepository extends BaseRepository<Announcement> {
   ): Promise<Announcement[]> {
     const { page = 1, limit = 10, sortBy = 'createdAt', sortOrder = 'desc' } = params || {};
 
-    const where: any = { churchId };
-
-    if (!includeUnpublished) {
-      where.isPublished = true;
-      where.OR = [
-        { publishAt: { lte: new Date() } },
-        { publishAt: null },
-      ];
-      where.AND = [
-        {
-          OR: [
-            { expiresAt: { gte: new Date() } },
-            { expiresAt: null },
-          ],
-        },
-      ];
-    }
-
     return prisma.announcement.findMany({
-      where,
+      where: visibleWhere(churchId, includeUnpublished),
       skip: (page - 1) * limit,
       take: limit,
       orderBy: { [sortBy]: sortOrder as 'asc' | 'desc' },
@@ -48,8 +49,6 @@ export class AnnouncementRepository extends BaseRepository<Announcement> {
   }
 
   async countByChurch(churchId: string, includeUnpublished = false): Promise<number> {
-    const where: any = { churchId };
-    if (!includeUnpublished) where.isPublished = true;
-    return prisma.announcement.count({ where });
+    return prisma.announcement.count({ where: visibleWhere(churchId, includeUnpublished) });
   }
 }

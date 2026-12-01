@@ -104,6 +104,8 @@ export default function RegisterScreen({ navigation }: Props) {
       }
     } catch (error: any) {
       Alert.alert('Sign-in Failed', error?.message || 'Something went wrong. Please try again.');
+    } finally {
+      // Re-enable the buttons whether sign-in succeeded, failed, or was cancelled/dismissed
       setGoogleLoading(false);
     }
   };

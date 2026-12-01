@@ -9,6 +9,7 @@ import { useAuthStore } from '../stores/auth.store';
 import { useThemeStore } from '../stores/theme.store';
 import { getColors, colors } from '../theme/colors';
 import { useAppTheme } from '../hooks/useAppTheme';
+import { linking, RootStackParamList } from './linking';
 
 // ── Auth screens
 import LoginScreen from '../screens/LoginScreen';
@@ -38,7 +39,8 @@ export type AuthStackParamList = {
   Login: undefined;
   Register: undefined;
   ForgotPassword: undefined;
-  ResetPassword: { token: string };
+  // token comes from the reset link (reset-password?token=...); it can be missing on a bad link
+  ResetPassword: { token?: string } | undefined;
 };
 
 export type MoreStackParamList = {
@@ -54,7 +56,7 @@ const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const UnassignedStack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 const MoreStack = createNativeStackNavigator<MoreStackParamList>();
-const RootStack = createNativeStackNavigator();
+const RootStack = createNativeStackNavigator<RootStackParamList>();
 
 function AuthNavigator() {
   return (
@@ -205,7 +207,7 @@ export default function AppNavigator() {
 
   return (
     <SafeAreaProvider>
-      <NavigationContainer theme={navTheme}>
+      <NavigationContainer theme={navTheme} linking={linking}>
         <RootStack.Navigator screenOptions={{ headerShown: false }}>
           {!isAuthenticated ? (
             <RootStack.Screen name="Auth" component={AuthNavigator} />

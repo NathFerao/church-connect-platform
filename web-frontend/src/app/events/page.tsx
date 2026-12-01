@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useRef } from 'react';
 import AppShell from '@/components/layout/AppShell';
+import LoadMore from '@/components/list/LoadMore';
+import { usePaginatedList } from '@/lib/hooks/usePaginatedList';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useThemeStore } from '@/lib/stores/theme.store';
 import api from '@/lib/api';
@@ -369,8 +371,11 @@ export default function EventsPage() {
   const { primary } = useThemeStore();
   const userRole = useAuthStore((s) => s.user?.role || '');
 
-  const [items, setItems] = useState<ChurchEvent[]>([]);
-  const [loading, setLoading] = useState(true);
+  const list = usePaginatedList<ChurchEvent>('/events', {
+    params: { sortBy: 'startTime', sortOrder: 'asc' },
+    errorMessage: 'Failed to load events',
+  });
+  const { items, setItems, loading } = list;
   const [showForm, setShowForm] = useState(false);
   const [editingEvent, setEditingEvent] = useState<ChurchEvent | null>(null);
   const [form, setForm] = useState<EventForm>(defaultForm());
@@ -380,15 +385,27 @@ export default function EventsPage() {
   const canCreate = ['CHURCH_ADMIN','PASTOR','LEADER'].includes(userRole);
   const canManage = ['CHURCH_ADMIN','PASTOR','LEADER'].includes(userRole);
 
-  const fetchEvents = async () => {
-    try {
-      const { data } = await api.get('/events?limit=100&sortBy=startTime&sortOrder=asc');
-      setItems(data.data?.data || []);
-    } catch { toast.error('Failed to load events'); }
-    finally { setLoading(false); }
-  };
+  // Edits, deletes and creates can move or remove rows anywhere in the sorted
+  // list, so they start again from page 1.
+  const fetchEvents = () => list.reload();
 
-  useEffect(() => { fetchEvents(); }, []);
+  /** Flips registration on one loaded event and adjusts its count, without refetching. */
+  const applyRegistration = (eventId: string, registered: boolean) => {
+    setItems((prev) =>
+      prev.map((ev) =>
+        ev.id === eventId
+          ? {
+              ...ev,
+              isRegistered: registered,
+              _count: {
+                ...ev._count,
+                registrations: Math.max(0, (ev._count?.registrations ?? 0) + (registered ? 1 : -1)),
+              },
+            }
+          : ev
+      )
+    );
+  };
 
   const openCreate = () => {
     setEditingEvent(null); setForm(defaultForm()); setShowForm(true);
@@ -456,12 +473,12 @@ export default function EventsPage() {
   };
 
   const handleRegister = async (eventId: string) => {
-    try { await api.post(`/events/${eventId}/register`); toast.success('Registered!'); fetchEvents(); }
+    try { await api.post(`/events/${eventId}/register`); toast.success('Registered!'); applyRegistration(eventId, true); }
     catch (err: any) { toast.error(err?.response?.data?.error || 'Failed to register'); }
   };
 
   const handleUnregister = async (eventId: string) => {
-    try { await api.delete(`/events/${eventId}/register`); toast.success('Unregistered'); fetchEvents(); }
+    try { await api.delete(`/events/${eventId}/register`); toast.success('Unregistered'); applyRegistration(eventId, false); }
     catch (err: any) { toast.error(err?.response?.data?.error || 'Failed to unregister'); }
   };
 
@@ -478,6 +495,8 @@ export default function EventsPage() {
   const inputCls = "w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring placeholder:text-muted-foreground";
   const labelCls = "block text-sm font-medium text-foreground mb-1";
 
+  // Pages arrive in startTime order, so grouping all loaded items keeps a month
+  // that spans two pages under one heading.
   const grouped: { label: string; events: ChurchEvent[] }[] = [];
   items.forEach(event => {
     const label = new Date(event.startTime).toLocaleDateString('en-US', { month:'long', year:'numeric' });
@@ -491,7 +510,7 @@ export default function EventsPage() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Events</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{items.length} upcoming event{items.length !== 1 ? 's' : ''}</p>
+          <p className="text-sm text-muted-foreground mt-0.5">{list.total} upcoming event{list.total !== 1 ? 's' : ''}</p>
         </div>
         {canCreate && (
           <button onClick={showForm ? closeForm : openCreate}
@@ -688,6 +707,15 @@ export default function EventsPage() {
             </div>
           ))}
         </div>
+      )}
+      {!loading && (
+        <LoadMore
+          shown={items.length}
+          total={list.total}
+          hasMore={list.hasMore}
+          loadingMore={list.loadingMore}
+          onLoadMore={list.loadMore}
+        />
       )}
     </AppShell>
   );

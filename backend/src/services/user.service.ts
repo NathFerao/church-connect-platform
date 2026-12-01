@@ -1,6 +1,6 @@
 import { User } from '@prisma/client';
 import prisma from '../config/database';
-import { UserRepository } from '../repositories/user.repository';
+import { UserRepository, MemberFilters } from '../repositories/user.repository';
 import { NotFoundError, ForbiddenError, ConflictError } from '../utils/errors';
 import { PaginationParams, PaginatedResponse } from '../types';
 import { paginatedResponse } from '../utils/helpers';
@@ -26,7 +26,14 @@ export class UserService {
     const allowedFields = ['firstName', 'lastName', 'email', 'phone', 'bio', 'avatarUrl'];
     const updateData = Object.keys(data)
       .filter(key => allowedFields.includes(key))
-      .reduce((obj, key) => ({ ...obj, [key]: data[key as keyof User] }), {});
+      .reduce((obj, key) => ({ ...obj, [key]: data[key as keyof User] }), {} as Partial<User>);
+
+    if (updateData.email) {
+      const existing = await this.userRepository.findByEmail(updateData.email);
+      if (existing && existing.id !== userId) {
+        throw new ConflictError('Email already in use');
+      }
+    }
 
     const user = await this.userRepository.update(userId, updateData);
     const { password, ...userWithoutPassword } = user;
@@ -35,10 +42,11 @@ export class UserService {
 
   async getChurchMembers(
     churchId: string,
-    params: PaginationParams
+    params: PaginationParams,
+    filters: MemberFilters = {}
   ): Promise<PaginatedResponse<Partial<User>>> {
-    const users = await this.userRepository.findByChurch(churchId, params);
-    const total = await this.userRepository.countByChurch(churchId);
+    const users = await this.userRepository.findByChurch(churchId, params, filters);
+    const total = await this.userRepository.countByChurch(churchId, filters);
     return paginatedResponse(users, params, total);
   }
 
@@ -63,16 +71,31 @@ export class UserService {
       throw new ForbiddenError('Only admins can change user roles');
     }
 
-    if(user.role === 'CHURCH_ADMIN' && newRole !== 'CHURCH_ADMIN') {
-      const churchAdminsCount = await this.userRepository.countByRole(churchId, 'CHURCH_ADMIN');
-      if (churchAdminsCount <= 1) {
-        throw new ForbiddenError('Cannot remove the last church admin, please assign another user as admin before changing this user\'s role');
-      }
+    if (user.role === 'CHURCH_ADMIN' && newRole !== 'CHURCH_ADMIN') {
+      await this.assertAnotherActiveAdmin(
+        user,
+        'Cannot remove the last church admin, please assign another user as admin before changing this user\'s role'
+      );
     }
 
     const updated = await this.userRepository.update(userId, { role: newRole });
     const { password, ...userWithoutPassword } = updated;
     return userWithoutPassword;
+  }
+
+  /** Throws unless the user's church has an active CHURCH_ADMIN other than them. */
+  private async assertAnotherActiveAdmin(user: User, message: string): Promise<void> {
+    const otherActiveAdmins = await prisma.user.count({
+      where: {
+        churchId: user.churchId,
+        role: 'CHURCH_ADMIN',
+        isActive: true,
+        id: { not: user.id },
+      },
+    });
+    if (otherActiveAdmins === 0) {
+      throw new ForbiddenError(message);
+    }
   }
 
   // NEW METHODS BELOW
@@ -129,9 +152,12 @@ export class UserService {
       throw new ForbiddenError('Only admins can change user status');
     }
 
-    // Prevent admins from deactivating themselves
-    if (userId === adminId) {
-      throw new ForbiddenError('Cannot deactivate your own account');
+    // A church must always keep at least one active admin
+    if (!isActive && user.role === 'CHURCH_ADMIN' && user.isActive) {
+      await this.assertAnotherActiveAdmin(
+        user,
+        'Cannot deactivate the last active church admin, please assign another admin first'
+      );
     }
 
     const updated = await this.userRepository.update(userId, { isActive });

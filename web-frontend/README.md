@@ -22,11 +22,13 @@ cp .env.example .env.local     # Windows PowerShell: Copy-Item .env.example .env
 
 ## 2. Environment variables
 
-There's only one.
-
 | Variable | Local value | Production value | What it does |
 |---|---|---|---|
-| `NEXT_PUBLIC_API_BASE` | `http://localhost:5000/api/v1` | `https://<your-api>.onrender.com/api/v1` | URL of the backend API, **including `/api/v1`**, with no trailing slash |
+| `NEXT_PUBLIC_API_BASE` | `http://localhost:5000/api/v1` | `https://<your-api>.onrender.com/api/v1` | URL of the backend API, **including `/api/v1`**, with no trailing slash. Also used to build the URL of uploaded church logos |
+| `ANDROID_CERT_SHA256` | leave empty | the app's SHA-256 signing fingerprint(s), comma-separated | Optional. Lets password-reset links open the Android app. See [mobile-app/README.md → Password-reset links open the app](../mobile-app/README.md#password-reset-links-open-the-app-android-app-links) |
+| `ANDROID_APP_PACKAGE` | leave empty | `com.yourcompany.churchconnect` | Optional. The app's package name for the same file; this is the default |
+
+The two `ANDROID_*` variables are server-side only. They fill in `/.well-known/assetlinks.json`, served by `src/app/app-links/assetlinks/route.ts` through a rewrite in `next.config.ts`. With no fingerprint the file is `[]` and reset links just open the website.
 
 Notes:
 - The variable name is exactly `NEXT_PUBLIC_API_BASE`. Some older notes call it `NEXT_PUBLIC_API_URL`, which the code does **not** read. If it's missing, the site silently falls back to `http://localhost:5000/api/v1`.
@@ -111,7 +113,7 @@ src/
    | Framework Preset | Next.js (detected automatically) |
    | Build / Output / Install commands | leave the defaults |
 
-4. **Environment Variables:** add `NEXT_PUBLIC_API_BASE` = `https://<your-api>.onrender.com/api/v1`.
+4. **Environment Variables:** add `NEXT_PUBLIC_API_BASE` = `https://<your-api>.onrender.com/api/v1`. Optionally add `ANDROID_CERT_SHA256` (and `ANDROID_APP_PACKAGE`) so reset links open the Android app. You can do this later; see section 2.
 5. Select **Deploy**. Vercel gives you a URL such as `https://<project>.vercel.app`.
 6. **Go back to Render** and set `FRONTEND_URL` and `CORS_ORIGIN` to that exact URL, with no trailing slash. Add it to **Authorised JavaScript origins** in Google Cloud too. See [backend/README.md → Google](../backend/README.md#5-google-sign-in-oauth).
 

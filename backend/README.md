@@ -116,7 +116,7 @@ Use `npm run prisma:studio` to browse and edit the data in your browser.
 
 ## 4. Redis (optional)
 
-Redis is used for one thing: blacklisting a token when the user logs out. Without Redis, the API still works, and logged-out tokens simply stay valid until they expire (`JWT_EXPIRES_IN`).
+Redis is not currently required for anything. Logged-out tokens are revoked in the database (the `revoked_tokens` table), so logout works without Redis. The connection code is kept for future use, such as a shared rate-limit store.
 
 The API only connects to Redis when `REDIS_URL` is set, or `REDIS_HOST` is set to something other than `localhost`. If it can't connect after 3 tries, it carries on without it.
 
@@ -290,3 +290,4 @@ If the API or website URL changes (for example, you buy a domain), update all of
 | Google Cloud → Credentials | Authorised redirect URI (`<new API_URL>/auth/google/callback`) and JavaScript origin (new website URL) |
 | Vercel env | `NEXT_PUBLIC_API_BASE` (then redeploy) |
 | Mobile app | `mobile-app/.env` `EXPO_PUBLIC_API_URL` and the production URL in `mobile-app/src/services/api.ts`, then publish an update or rebuild |
+| Mobile app (website domain only) | The host in `mobile-app/app.json` → `android.intentFilters` and the `linking` prefixes in `src/navigation/linking.ts`, then **rebuild** (not an OTA update). Set `ANDROID_CERT_SHA256` on the new Vercel project too. See [mobile-app/README.md → Password-reset links open the app](../mobile-app/README.md#password-reset-links-open-the-app-android-app-links) |

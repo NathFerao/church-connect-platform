@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AppShell from '@/components/layout/AppShell';
+import LoadMore from '@/components/list/LoadMore';
+import { usePaginatedList } from '@/lib/hooks/usePaginatedList';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
@@ -20,6 +22,9 @@ interface Member {
 
 const ROLES = ['MEMBER', 'LEADER', 'PASTOR', 'CHURCH_ADMIN'] as const;
 
+/** Backend maximum for `limit`. A church with more admins than this is not expected. */
+const ADMIN_COUNT_LIMIT = 200;
+
 export default function ManageMembersPage() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
@@ -29,8 +34,6 @@ export default function ManageMembersPage() {
   const [assignRole, setAssignRole] = useState('MEMBER');
   const [assigning, setAssigning] = useState(false);
 
-  const [members, setMembers] = useState<Member[]>([]);
-  const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [creating, setCreating] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -50,13 +53,41 @@ export default function ManageMembersPage() {
 
   const isAdmin = user?.role === 'CHURCH_ADMIN' || user?.role === 'SUPER_ADMIN';
 
+  const list = usePaginatedList<Member>('/users/church-members', {
+    enabled: isAdmin,
+    errorMessage: 'Failed to load members',
+  });
+  const { items: members, setItems: setMembers } = list;
+
+  // The paged list may not include every admin, so the last-active-admin rule
+  // counts admins from their own query. null = not known yet.
+  const [activeAdminCount, setActiveAdminCount] = useState<number | null>(null);
+  const loading = list.loading || activeAdminCount === null;
+
+  const fetchActiveAdminCount = useCallback(async () => {
+    try {
+      const { data } = await api.get(`/users/church-members?role=CHURCH_ADMIN&limit=${ADMIN_COUNT_LIMIT}`);
+      const admins: Member[] = data.data?.data || [];
+      setActiveAdminCount(admins.filter((m) => m.role === 'CHURCH_ADMIN' && m.isActive).length);
+    } catch {
+      // Unknown count: assume no other active admin, which only locks more rows.
+      // The server enforces the rule anyway.
+      setActiveAdminCount(0);
+    }
+  }, []);
+
+  const reloadAll = () => {
+    list.reload();
+    fetchActiveAdminCount();
+  };
+
   useEffect(() => {
     if (!isAdmin) {
       router.replace('/dashboard');
       return;
     }
-    fetchMembers();
-  }, [isAdmin, router]);
+    fetchActiveAdminCount();
+  }, [isAdmin, router, fetchActiveAdminCount]);
 
   // Close role dropdown when clicking outside
   useEffect(() => {
@@ -67,15 +98,18 @@ export default function ManageMembersPage() {
     }
   }, [editingRoleId]);
 
-  const fetchMembers = async () => {
-    try {
-      const { data } = await api.get('/users/church-members');
-      setMembers(data.data?.data || []);
-    } catch (error) {
-      toast.error('Failed to load members');
-    } finally {
-      setLoading(false);
+  /** Applies a successful role/status change to the loaded row and the admin count. */
+  const applyMemberChange = (id: string, change: Partial<Pick<Member, 'role' | 'isActive'>>) => {
+    const before = members.find((m) => m.id === id);
+    if (before) {
+      const after = { ...before, ...change };
+      const wasActiveAdmin = before.role === 'CHURCH_ADMIN' && before.isActive;
+      const isActiveAdmin = after.role === 'CHURCH_ADMIN' && after.isActive;
+      if (wasActiveAdmin !== isActiveAdmin) {
+        setActiveAdminCount((n) => Math.max(0, (n ?? 0) + (isActiveAdmin ? 1 : -1)));
+      }
     }
+    setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, ...change } : m)));
   };
 
   const generatePassword = () => {
@@ -95,7 +129,7 @@ export default function ManageMembersPage() {
       toast.success('Member account created! Share the credentials with them.');
       setShowForm(false);
       setForm({ firstName: '', lastName: '', email: '', password: '', role: 'MEMBER' });
-      fetchMembers();
+      reloadAll();
     } catch (error: any) {
       toast.error(error?.response?.data?.error || 'Failed to create member');
     } finally {
@@ -118,7 +152,7 @@ export default function ManageMembersPage() {
     try {
       await api.patch(`/users/${id}/status`, { isActive: !currentStatus });
       toast.success(currentStatus ? 'Member deactivated' : 'Member activated');
-      fetchMembers();
+      applyMemberChange(id, { isActive: !currentStatus });
     } catch (error: any) {
       toast.error(error?.response?.data?.error || 'Failed to update status');
     }
@@ -130,9 +164,7 @@ export default function ManageMembersPage() {
     try {
       await api.patch(`/users/${id}/role`, { role: newRole });
       toast.success('Role updated successfully');
-      setMembers((prev) =>
-        prev.map((m) => (m.id === id ? { ...m, role: newRole } : m))
-      );
+      applyMemberChange(id, { role: newRole });
     } catch (error: any) {
       toast.error(error?.response?.data?.error || 'Failed to update role');
     } finally {
@@ -149,7 +181,7 @@ export default function ManageMembersPage() {
       setShowAssignForm(false);
       setAssignEmail('');
       setAssignRole('MEMBER');
-      fetchMembers();
+      reloadAll();
     } catch (error: any) {
       toast.error(error?.response?.data?.error || 'Failed to assign user');
     } finally {
@@ -363,7 +395,11 @@ export default function ManageMembersPage() {
             </p>
           </div>
         ) : (
-          members.map((member) => (
+          members.map((member) => {
+            // A church must keep at least one active admin (the server enforces this too)
+            const isLastActiveAdmin =
+              member.role === 'CHURCH_ADMIN' && member.isActive && (activeAdminCount ?? 0) <= 1;
+            return (
             <div
               key={member.id}
               className="bg-card text-card-foreground rounded-xl border border-border p-4 flex items-center justify-between"
@@ -400,7 +436,7 @@ export default function ManageMembersPage() {
                 <div className="relative" onClick={(e) => e.stopPropagation()}>
                   <button
                     onClick={() => setEditingRoleId(editingRoleId === member.id ? null : member.id)}
-                    disabled={updatingRoleId === member.id}
+                    disabled={updatingRoleId === member.id || isLastActiveAdmin}
                     className={`flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full transition-colors ${roleBadgeColor(member.role)} hover:opacity-80 disabled:opacity-50`}
                     title="Click to change role"
                   >
@@ -435,7 +471,8 @@ export default function ManageMembersPage() {
                 {/* Active/Inactive Toggle */}
                 <button
                   onClick={() => toggleStatus(member.id, member.isActive)}
-                  className={`text-xs px-3 py-1 rounded-full transition-colors ${
+                  disabled={isLastActiveAdmin}
+                  className={`text-xs px-3 py-1 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                     member.isActive
                       ? 'bg-green-100 dark:bg-green-950 text-green-700 dark:text-green-400 hover:bg-green-200 dark:hover:bg-green-900'
                       : 'bg-red-100 dark:bg-red-950 text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900'
@@ -445,9 +482,19 @@ export default function ManageMembersPage() {
                 </button>
               </div>
             </div>
-          ))
+          );
+          })
         )}
       </div>
+      {!loading && (
+        <LoadMore
+          shown={members.length}
+          total={list.total}
+          hasMore={list.hasMore}
+          loadingMore={list.loadingMore}
+          onLoadMore={list.loadMore}
+        />
+      )}
     </AppShell>
   );
 }

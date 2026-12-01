@@ -40,7 +40,7 @@ async function renderMembers() {
 describe('MembersScreen', () => {
   it('lists church members with role chips and a count', async () => {
     await renderMembers();
-    expect(api.get).toHaveBeenCalledWith('/users/church-members?limit=200');
+    expect(api.get).toHaveBeenCalledWith('/users/church-members?limit=20&page=1');
     expect(screen.getByText('4 members')).toBeTruthy();
     expect(screen.getByText('bob@church.org')).toBeTruthy();
     // "Admin" appears as both a filter label and Dan's chip.

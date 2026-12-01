@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import AppShell from '@/components/layout/AppShell';
+import LoadMore from '@/components/list/LoadMore';
+import { usePaginatedList } from '@/lib/hooks/usePaginatedList';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useThemeStore } from '@/lib/stores/theme.store';
 import api from '@/lib/api';
@@ -27,25 +29,15 @@ const PRIORITY_COLORS: Record<string, string> = {
 export default function AnnouncementsPage() {
   const { primary } = useThemeStore();
   const userRole = useAuthStore((s) => s.user?.role || '');
-  const [items, setItems] = useState<Announcement[]>([]);
-  const [loading, setLoading] = useState(true);
+  const list = usePaginatedList<Announcement>('/announcements', {
+    params: { sortBy: 'createdAt', sortOrder: 'desc' },
+    errorMessage: 'Failed to load announcements',
+  });
+  const { items, loading } = list;
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: '', content: '', priority: 'MEDIUM' });
 
   const canCreate = ['CHURCH_ADMIN', 'PASTOR', 'LEADER'].includes(userRole);
-
-  const fetchData = async () => {
-    try {
-      const { data } = await api.get('/announcements?limit=50&sortBy=createdAt&sortOrder=desc');
-      setItems(data.data?.data || []);
-    } catch {
-      toast.error('Failed to load announcements');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { fetchData(); }, []);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,7 +46,7 @@ export default function AnnouncementsPage() {
       toast.success('Announcement created');
       setShowForm(false);
       setForm({ title: '', content: '', priority: 'MEDIUM' });
-      fetchData();
+      list.reload();
     } catch (err: any) {
       toast.error(err?.response?.data?.error || 'Failed to create');
     }
@@ -146,6 +138,15 @@ export default function AnnouncementsPage() {
           ))
         )}
       </div>
+      {!loading && (
+        <LoadMore
+          shown={items.length}
+          total={list.total}
+          hasMore={list.hasMore}
+          loadingMore={list.loadingMore}
+          onLoadMore={list.loadMore}
+        />
+      )}
     </AppShell>
   );
 }

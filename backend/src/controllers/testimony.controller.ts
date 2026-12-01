@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { TestimonyService } from '../services/testimony.service';
-import { successResponse, parseQueryParams } from '../utils/helpers';
+import { successResponse, parseQueryParams, SORTABLE_FIELDS } from '../utils/helpers';
 import { getParam } from '../utils/params';
 
 export class TestimonyController {
@@ -12,9 +12,10 @@ export class TestimonyController {
 
   getAll = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const params = parseQueryParams(req.query);
+      const params = parseQueryParams(req.query, SORTABLE_FIELDS.testimony);
       const result = await this.testimonyService.getTestimonies(
         req.churchId!,
+        req.user!.id,
         req.user!.role,
         params
       );

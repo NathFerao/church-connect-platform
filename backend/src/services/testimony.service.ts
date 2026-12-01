@@ -2,7 +2,13 @@ import { Testimony } from '@prisma/client';
 import { TestimonyRepository } from '../repositories/testimony.repository';
 import { NotFoundError, ForbiddenError } from '../utils/errors';
 import { PaginationParams, PaginatedResponse } from '../types';
-import { paginatedResponse } from '../utils/helpers';
+import { paginatedResponse, pickFields } from '../utils/helpers';
+
+/** Roles that see drafts and can edit, feature or delete any testimony. */
+const STAFF_ROLES = ['CHURCH_ADMIN', 'PASTOR', 'SUPER_ADMIN'];
+
+/** Fields the author (or staff) may set. */
+const EDITABLE_FIELDS = ['title', 'content', 'category', 'imageUrl', 'videoUrl', 'isPublished'] as const;
 
 export class TestimonyService {
   private testimonyRepository: TestimonyRepository;
@@ -13,20 +19,15 @@ export class TestimonyService {
 
   async getTestimonies(
     churchId: string,
+    userId: string,
     userRole: string,
     params: PaginationParams
   ): Promise<PaginatedResponse<Testimony>> {
-    const includeUnpublished = ['CHURCH_ADMIN', 'PASTOR', 'SUPER_ADMIN'].includes(userRole);
+    // Staff see every testimony; others see published ones plus their own drafts
+    const viewer = { userId, includeUnpublished: STAFF_ROLES.includes(userRole) };
 
-    const testimonies = await this.testimonyRepository.findByChurch(
-      churchId,
-      params,
-      includeUnpublished
-    );
-    const total = await this.testimonyRepository.countByChurch(
-      churchId,
-      includeUnpublished
-    );
+    const testimonies = await this.testimonyRepository.findByChurch(churchId, viewer, params);
+    const total = await this.testimonyRepository.countByChurch(churchId, viewer);
 
     return paginatedResponse(testimonies, params, total);
   }
@@ -62,7 +63,7 @@ export class TestimonyService {
     churchId: string
   ): Promise<Testimony> {
     return this.testimonyRepository.create({
-      ...data,
+      ...pickFields(data, EDITABLE_FIELDS),
       authorId,
       churchId,
     });
@@ -77,15 +78,16 @@ export class TestimonyService {
   ): Promise<Testimony> {
     const testimony = await this.getTestimonyById(id, churchId);
 
-    const canEdit =
-      testimony!.authorId === userId ||
-      ['CHURCH_ADMIN', 'PASTOR', 'SUPER_ADMIN'].includes(userRole);
+    const isStaff = STAFF_ROLES.includes(userRole);
+    const canEdit = testimony!.authorId === userId || isStaff;
 
     if (!canEdit) {
       throw new ForbiddenError('You do not have permission to edit this testimony');
     }
 
-    return this.testimonyRepository.update(id, data);
+    // Only staff may feature a testimony; nobody can change author or church
+    const allowed = isStaff ? [...EDITABLE_FIELDS, 'isFeatured' as const] : EDITABLE_FIELDS;
+    return this.testimonyRepository.update(id, pickFields(data, allowed));
   }
 
   async deleteTestimony(

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, Alert, KeyboardAvoidingView, Platform } from 'react-native';
-import { TextInput, Button, Text } from 'react-native-paper';
+import { TextInput, Button, Text, useTheme } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthStackParamList } from '../navigation/AppNavigator';
 import { useThemeStore } from '../stores/theme.store';
@@ -10,9 +10,12 @@ import api from '../services/api';
 type Props = NativeStackScreenProps<AuthStackParamList, 'ResetPassword'>;
 
 export default function ResetPasswordScreen({ route, navigation }: Props) {
-  const { token } = route.params;
+  // Arrives from the reset link (reset-password?token=...). A link without one cannot work.
+  const rawToken = route.params?.token;
+  const token = typeof rawToken === 'string' ? rawToken.trim() : '';
   const { isDark } = useThemeStore();
   const c = getColors(isDark);
+  const paperTheme = useTheme();
 
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -21,6 +24,7 @@ export default function ResetPasswordScreen({ route, navigation }: Props) {
   const [loading, setLoading] = useState(false);
 
   const handleReset = async () => {
+    if (!token) return;
     if (!newPassword || !confirmPassword) {
       Alert.alert('Error', 'Please fill in all fields');
       return;
@@ -47,6 +51,31 @@ export default function ResetPasswordScreen({ route, navigation }: Props) {
       setLoading(false);
     }
   };
+
+  if (!token) {
+    return (
+      <View style={[styles.container, { backgroundColor: c.background }]}>
+        <View style={styles.content}>
+          <Text variant="headlineMedium" style={[styles.title, { color: c.text }]}>
+            Invalid Reset Link
+          </Text>
+          <Text
+            variant="bodyMedium"
+            accessibilityRole="alert"
+            style={[styles.subtitle, { color: paperTheme.colors.error }]}
+          >
+            This password reset link is missing its token. Request a new reset email and open the link in it.
+          </Text>
+          <Button mode="contained" onPress={() => navigation.navigate('ForgotPassword')} style={styles.button}>
+            Request a New Link
+          </Button>
+          <Button mode="text" onPress={() => navigation.navigate('Login')} style={styles.backButton}>
+            Back to Sign In
+          </Button>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoidingView

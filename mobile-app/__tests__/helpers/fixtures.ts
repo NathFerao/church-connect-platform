@@ -51,3 +51,13 @@ export function makeChurch(overrides: Partial<Church> = {}): Church {
     ...overrides,
   };
 }
+
+/** One page of a paginated list: { success, data: { data, pagination: { page, limit, total, totalPages } } }. */
+export function pageOf<T>(items: T[], page: number, totalPages: number, total = items.length, limit = 20) {
+  return {
+    data: {
+      success: true,
+      data: { data: items, pagination: { page, limit, total, totalPages } },
+    },
+  };
+}

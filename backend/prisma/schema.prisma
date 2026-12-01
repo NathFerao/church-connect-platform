@@ -480,3 +480,18 @@ model Comment {
   
   @@map("comments")
 }
+
+// ============================================
+// AUTH: tokens revoked by logout
+// ============================================
+
+// Holds a SHA-256 hash of each JWT that was logged out, until the token
+// would have expired anyway. Works without Redis.
+model RevokedToken {
+  tokenHash String   @id
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+  @@map("revoked_tokens")
+}

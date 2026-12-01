@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { Text, Icon, Divider, Avatar } from 'react-native-paper';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -14,6 +14,9 @@ const ROLE_LABELS: Record<string, string> = {
   SUPER_ADMIN: 'Super Admin', CHURCH_ADMIN: 'Church Admin',
   PASTOR: 'Pastor', LEADER: 'Leader', MEMBER: 'Member',
 };
+
+// Roles that can manage the church's settings (matches the web app)
+const CHURCH_SETTINGS_ROLES = ['CHURCH_ADMIN', 'SUPER_ADMIN'];
 
 const ROLE_COLORS: Record<string, string> = {
   SUPER_ADMIN: '#DC2626', CHURCH_ADMIN: '#7C3AED',
@@ -32,7 +35,17 @@ export default function MoreScreen() {
   const menuItems = [
     { label: 'Members Directory', icon: 'account-group', onPress: () => navigation.navigate('Members') },
     { label: 'Settings & Profile', icon: 'cog', onPress: () => navigation.navigate('Settings') },
+    ...(CHURCH_SETTINGS_ROLES.includes(user?.role ?? '')
+      ? [{ label: 'Church Settings', icon: 'church', onPress: () => navigation.navigate('ChurchSettings') }]
+      : []),
   ];
+
+  const handleLogout = () => {
+    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Sign Out', style: 'destructive', onPress: logout },
+    ]);
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: c.background }]}>
@@ -78,7 +91,7 @@ export default function MoreScreen() {
       <Divider style={styles.divider} />
 
       {/* Sign out */}
-      <TouchableOpacity style={styles.menuItem} onPress={logout} activeOpacity={0.7}>
+      <TouchableOpacity style={styles.menuItem} onPress={handleLogout} activeOpacity={0.7}>
         <View style={[styles.iconBox, { backgroundColor: isDark ? '#450a0a' : '#FEE2E2' }]}>
           <Icon source="logout" size={22} color="#EF4444" />
         </View>

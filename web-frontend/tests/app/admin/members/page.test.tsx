@@ -35,7 +35,8 @@ describe('admin/members page — access', () => {
 
   it.each<Role>(['CHURCH_ADMIN', 'SUPER_ADMIN'])('lets %s in and lists members from the paginated response', async (role) => {
     await renderAs(role);
-    expect(apiMock.get).toHaveBeenCalledWith('/users/church-members');
+    expect(apiMock.get).toHaveBeenCalledWith('/users/church-members?page=1&limit=20');
+    expect(apiMock.get).toHaveBeenCalledWith('/users/church-members?role=CHURCH_ADMIN&limit=200');
     expect(screen.getByText('Liz Lead')).toBeInTheDocument();
     expect(screen.getByText('bob@example.com')).toBeInTheDocument();
     expect(within(row('Bob Builder')).getByRole('button', { name: 'Active' })).toBeInTheDocument();

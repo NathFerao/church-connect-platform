@@ -164,6 +164,18 @@ Deploy in this order, because each step needs a URL from the one before it:
 3. **Google sign-in**: add the Render callback URL in Google Cloud. See [backend/README.md → Google sign-in](backend/README.md#5-google-sign-in-oauth).
 4. **Website on Vercel**: set the API URL, deploy, then put the Vercel URL back into Render's `FRONTEND_URL` and `CORS_ORIGIN`. See [web-frontend/README.md → Deploying to Vercel](web-frontend/README.md#5-deploying-to-vercel).
 5. **Mobile app on EAS**: point it at the Render API and build an APK. See [mobile-app/README.md → Building with EAS](mobile-app/README.md#6-building-with-eas).
+6. **Optional: reset links open the app.** Copy the app's signing fingerprint from `npx eas-cli credentials` into `ANDROID_CERT_SHA256` on Vercel, redeploy, then rebuild the APK. Without this, reset links open the website. See [mobile-app/README.md → Password-reset links open the app](mobile-app/README.md#password-reset-links-open-the-app-android-app-links).
+
+### Updating an existing deployment
+
+If you already deployed an earlier version, here's what the latest changes need from you:
+
+| Change | What you do |
+|---|---|
+| Logout now revokes tokens in the database (new `revoked_tokens` table) | Nothing. Render runs `prisma migrate deploy` on the next push |
+| Only the super admin can create churches; sign-up never joins a church | Nothing. New users wait on the "unassigned" screen until an admin adds them |
+| Lists load 20 at a time; `?limit=` is capped at 200 | Nothing on the servers. Publish the mobile JS with `npx eas-cli update` (or rebuild) so the app pages too |
+| Reset links can open the Android app | Follow step 6 above. This one **needs a new APK build**, because `app.json` changed |
 
 You don't need your own domain name. The free `*.onrender.com` and `*.vercel.app` addresses work for everything, including Google sign-in. If you add a domain later, update the URLs in the places listed in [backend/README.md → Changing URLs](backend/README.md#10-changing-urls-or-adding-a-custom-domain).
 

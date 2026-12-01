@@ -1,4 +1,4 @@
-import { User, Prisma } from '@prisma/client';
+import { User, Prisma, UserRole } from '@prisma/client';
 import prisma from '../config/database';
 import { BaseRepository } from './base.repository';
 import { PaginationParams } from '../types';
@@ -17,6 +17,27 @@ const memberSelect = {
 
 type MemberView = Prisma.UserGetPayload<{ select: typeof memberSelect }>;
 
+/** Optional filters for the church members list. */
+export interface MemberFilters {
+  /** Case-insensitive match on first name, last name or email. */
+  search?: string;
+  role?: string;
+}
+
+const memberWhere = (churchId: string, { search, role }: MemberFilters): Prisma.UserWhereInput => ({
+  churchId,
+  ...(role ? { role: role as UserRole } : {}),
+  ...(search
+    ? {
+        OR: [
+          { firstName: { contains: search, mode: 'insensitive' } },
+          { lastName: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } },
+        ],
+      }
+    : {}),
+});
+
 export class UserRepository extends BaseRepository<User> {
   constructor() {
     super(prisma.user);
@@ -31,12 +52,13 @@ export class UserRepository extends BaseRepository<User> {
 
   async findByChurch(
     churchId: string,
-    params?: PaginationParams
+    params?: PaginationParams,
+    filters: MemberFilters = {}
   ): Promise<MemberView[]> {
     const { page = 1, limit = 10, sortBy = 'createdAt', sortOrder = 'desc' } = params || {};
 
     return prisma.user.findMany({
-      where: { churchId },
+      where: memberWhere(churchId, filters),
       skip: (page - 1) * limit,
       take: limit,
       orderBy: { [sortBy]: sortOrder as 'asc' | 'desc' },
@@ -51,8 +73,8 @@ export class UserRepository extends BaseRepository<User> {
     });
   }
 
-  async countByChurch(churchId: string): Promise<number> {
-    return prisma.user.count({ where: { churchId } });
+  async countByChurch(churchId: string, filters: MemberFilters = {}): Promise<number> {
+    return prisma.user.count({ where: memberWhere(churchId, filters) });
   }
 
   async countByRole(churchId: string, role: string): Promise<number> {

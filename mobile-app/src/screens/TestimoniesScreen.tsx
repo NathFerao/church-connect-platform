@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
-  View, StyleSheet, FlatList, RefreshControl,
+  View, StyleSheet, FlatList, RefreshControl, Alert,
   KeyboardAvoidingView, Platform, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,11 +8,15 @@ import { Card, Text, Chip, FAB, Portal, Modal, TextInput, Button, SegmentedButto
 import { format } from 'date-fns';
 import api from '../services/api';
 import { useAppTheme } from '../hooks/useAppTheme';
+import { useAuthStore } from '../stores/auth.store';
+import { usePaginatedList } from '../hooks/usePaginatedList';
+import ListFooterSpinner from '../components/ListFooterSpinner';
 
 interface Testimony {
   id: string; title: string; content: string; category: string;
-  isApproved: boolean; createdAt: string;
-  author: { firstName: string; lastName: string };
+  isApproved: boolean; isPublished?: boolean; createdAt: string;
+  authorId?: string;
+  author: { id?: string; firstName: string; lastName: string };
 }
 
 type Category = 'SALVATION' | 'HEALING' | 'PROVISION' | 'RELATIONSHIPS' | 'OTHER';
@@ -30,34 +34,40 @@ const CATEGORY_OPTIONS = [
 
 export default function TestimoniesScreen() {
   const { c, primary } = useAppTheme();
-  const [testimonies, setTestimonies] = useState<Testimony[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const list = usePaginatedList<Testimony>({ path: '/testimonies' });
+  const { items: testimonies, setItems: setTestimonies, loading, refreshing } = list;
   const [modalVisible, setModalVisible] = useState(false);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [category, setCategory] = useState<Category>('OTHER');
   const [submitting, setSubmitting] = useState(false);
+  const [publishingId, setPublishingId] = useState<string | null>(null);
+  const { user } = useAuthStore();
 
-  const fetchTestimonies = async () => {
-    try {
-      const { data } = await api.get('/testimonies?limit=50');
-      setTestimonies(data.data?.data || []);
-    } catch { /* silent */ } finally { setLoading(false); }
-  };
-
-  useEffect(() => { fetchTestimonies(); }, []);
-  const onRefresh = async () => { setRefreshing(true); await fetchTestimonies(); setRefreshing(false); };
   const openModal = () => { setTitle(''); setContent(''); setCategory('OTHER'); setModalVisible(true); };
 
   const handleSubmit = async () => {
     if (!title.trim() || !content.trim()) return;
     setSubmitting(true);
     try {
-      await api.post('/testimonies', { title: title.trim(), content: content.trim(), category });
+      await api.post('/testimonies', { title: title.trim(), content: content.trim(), category, isPublished: true });
       setModalVisible(false);
-      await fetchTestimonies();
-    } catch { /* keep modal open */ } finally { setSubmitting(false); }
+      await list.reload(); // new testimonies sort to the top of page 1
+    } catch (error: any) {
+      // Keep the modal open so the user can retry
+      Alert.alert('Error', error?.response?.data?.error || 'Could not share testimony');
+    } finally { setSubmitting(false); }
+  };
+
+  const handlePublish = async (id: string) => {
+    setPublishingId(id);
+    try {
+      await api.put(`/testimonies/${id}`, { isPublished: true });
+      // Update in place so the user keeps their scroll position and any later pages.
+      setTestimonies((prev) => prev.map((t) => (t.id === id ? { ...t, isPublished: true } : t)));
+    } catch (error: any) {
+      Alert.alert('Error', error?.response?.data?.error || 'Could not publish testimony');
+    } finally { setPublishingId(null); }
   };
 
   return (
@@ -66,7 +76,10 @@ export default function TestimoniesScreen() {
         data={testimonies}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={list.refresh} />}
+        onEndReached={list.loadMore}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={<ListFooterSpinner visible={list.loadingMore} />}
         ListHeaderComponent={
           <Text variant="headlineSmall" style={[styles.heading, { color: c.text }]}>Testimonies</Text>
         }
@@ -88,6 +101,16 @@ export default function TestimoniesScreen() {
               <Text variant="bodySmall" style={{ color: c.textSecondary, fontSize: 12 }}>
                 {item.author.firstName} {item.author.lastName} • {format(new Date(item.createdAt), 'MMM d, yyyy')}
               </Text>
+              {item.isPublished === false && (item.authorId ?? item.author.id) === user?.id && (
+                <View style={styles.draftRow}>
+                  <Text variant="bodySmall" style={{ color: c.textSecondary }}>Only you can see this draft</Text>
+                  <Button mode="outlined" compact icon="send" textColor={primary}
+                    onPress={() => handlePublish(item.id)}
+                    loading={publishingId === item.id} disabled={publishingId === item.id}>
+                    Publish
+                  </Button>
+                </View>
+              )}
             </Card.Content>
           </Card>
         )}
@@ -135,6 +158,7 @@ const styles = StyleSheet.create({
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8, gap: 8 },
   cardTitle: { flex: 1, fontWeight: 'bold' },
   excerpt: { marginBottom: 8, lineHeight: 20 },
+  draftRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, gap: 8 },
   empty: { textAlign: 'center', marginTop: 48 },
   fab: { position: 'absolute', bottom: 24, right: 24 },
   modal: { margin: 20, borderRadius: 16, padding: 24, maxHeight: '90%' },

@@ -23,6 +23,16 @@ function renderScreen() {
   );
 }
 
+function renderWithParams(params: unknown) {
+  navigation = makeNavigation();
+  return renderWithProviders(
+    <ResetPasswordScreen
+      navigation={navigation}
+      route={{ key: 'ResetPassword', name: 'ResetPassword', params } as any}
+    />
+  );
+}
+
 function fill(newPassword: string, confirm: string) {
   fireEvent.changeText(getInputByLabel('New Password'), newPassword);
   fireEvent.changeText(getInputByLabel('Confirm New Password'), confirm);
@@ -64,5 +74,35 @@ describe('ResetPasswordScreen', () => {
     await waitFor(() =>
       expect(alertSpy).toHaveBeenCalledWith('Reset Failed', 'Invalid or expired reset token')
     );
+  });
+
+  it('reads the token from route params (as a deep link delivers it)', async () => {
+    api.post.mockResolvedValue(ok(null));
+    renderWithParams({ token: 'from-link-0123abcd' });
+    fill('newpassword1', 'newpassword1');
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/auth/reset-password', {
+        token: 'from-link-0123abcd', newPassword: 'newpassword1',
+      })
+    );
+  });
+
+  it.each([
+    ['no params', undefined],
+    ['no token', {}],
+    ['an empty token', { token: '' }],
+    ['a blank token', { token: '   ' }],
+  ])('shows a clear error and no form for a link with %s', (_label, params) => {
+    renderWithParams(params);
+
+    expect(screen.getByText('Invalid Reset Link')).toBeTruthy();
+    expect(screen.getByText(/missing its token/i)).toBeTruthy();
+    expect(screen.queryByText('Set New Password')).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByText('Request a New Link'));
+    expect(navigation.navigate).toHaveBeenCalledWith('ForgotPassword');
+    fireEvent.press(screen.getByText('Back to Sign In'));
+    expect(navigation.navigate).toHaveBeenCalledWith('Login');
   });
 });

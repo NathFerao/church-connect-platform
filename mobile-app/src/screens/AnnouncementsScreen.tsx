@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   View, StyleSheet, FlatList, RefreshControl, Alert,
   KeyboardAvoidingView, Platform, ScrollView, TouchableOpacity,
@@ -8,6 +8,8 @@ import { Card, Text, Chip, FAB, Portal, Modal, TextInput, Button } from 'react-n
 import api from '../services/api';
 import { useAppTheme } from '../hooks/useAppTheme';
 import { useAuthStore } from '../stores/auth.store';
+import { usePaginatedList } from '../hooks/usePaginatedList';
+import ListFooterSpinner from '../components/ListFooterSpinner';
 import { format } from 'date-fns';
 
 interface Announcement {
@@ -34,25 +36,14 @@ export default function AnnouncementsScreen() {
   const { user } = useAuthStore();
   const canCreate = CREATOR_ROLES.includes(user?.role ?? '');
 
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const list = usePaginatedList<Announcement>({ path: '/announcements' });
+  const { items: announcements, loading, refreshing } = list;
   const [modalVisible, setModalVisible] = useState(false);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [priority, setPriority] = useState<Priority>('MEDIUM');
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchAnnouncements = async () => {
-    try {
-      const { data } = await api.get('/announcements?limit=50');
-      setAnnouncements(data.data?.data || []);
-    } catch { /* silent */ } finally { setLoading(false); }
-  };
-
-  useEffect(() => { fetchAnnouncements(); }, []);
-
-  const onRefresh = async () => { setRefreshing(true); await fetchAnnouncements(); setRefreshing(false); };
 
   const openModal = () => { setTitle(''); setContent(''); setPriority('MEDIUM'); setModalVisible(true); };
 
@@ -60,9 +51,9 @@ export default function AnnouncementsScreen() {
     if (!title.trim() || !content.trim()) { Alert.alert('Error', 'Please fill in the title and content'); return; }
     setSubmitting(true);
     try {
-      await api.post('/announcements', { title: title.trim(), content: content.trim(), priority });
+      await api.post('/announcements', { title: title.trim(), content: content.trim(), priority, isPublished: true });
       setModalVisible(false);
-      await fetchAnnouncements();
+      await list.reload(); // new announcements sort to the top of page 1
     } catch (error: any) {
       Alert.alert('Error', error?.response?.data?.error || 'Could not post announcement');
     } finally { setSubmitting(false); }
@@ -76,7 +67,10 @@ export default function AnnouncementsScreen() {
         data={announcements}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={list.refresh} />}
+        onEndReached={list.loadMore}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={<ListFooterSpinner visible={list.loadingMore} />}
         ListHeaderComponent={
           <Text variant="headlineSmall" style={[styles.heading, { color: c.text }]}>Announcements</Text>
         }

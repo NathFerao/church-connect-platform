@@ -96,7 +96,7 @@ async function fillBasics() {
 describe('events page — list', () => {
   it('lists events from GET /events grouped by month', async () => {
     await renderAs('MEMBER');
-    expect(apiMock.get).toHaveBeenCalledWith('/events?limit=100&sortBy=startTime&sortOrder=asc');
+    expect(apiMock.get).toHaveBeenCalledWith('/events?page=1&limit=20&sortBy=startTime&sortOrder=asc');
     expect(screen.getByText('June 2026')).toBeInTheDocument();
     expect(screen.getByText('July 2026')).toBeInTheDocument();
     expect(screen.getByText('Sunday Service')).toBeInTheDocument();
@@ -128,7 +128,9 @@ describe('events page — list', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Register' }));
     expect(apiMock.post).toHaveBeenCalledWith('/events/e1/register');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Registered' }));
+    // Registration now updates in place, so e1 also shows "Registered": target e3's card.
+    const e3Card = screen.getByText('Registered one').closest('.relative') as HTMLElement;
+    await userEvent.click(within(e3Card).getByRole('button', { name: 'Registered' }));
     expect(apiMock.delete).toHaveBeenCalledWith('/events/e3/register');
   });
 });

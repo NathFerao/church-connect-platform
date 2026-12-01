@@ -32,7 +32,7 @@ async function renderAs(role = 'MEMBER') {
 describe('TestimoniesScreen', () => {
   it('lists testimonies from the paginated response', async () => {
     await renderAs();
-    expect(api.get).toHaveBeenCalledWith('/testimonies?limit=50');
+    expect(api.get).toHaveBeenCalledWith('/testimonies?limit=20&page=1');
     expect(screen.getByText('Walking again after months')).toBeTruthy();
     expect(screen.getByText('HEALING')).toBeTruthy();
     expect(screen.getByText(/Ann Lee • Feb 10, 2026/)).toBeTruthy();

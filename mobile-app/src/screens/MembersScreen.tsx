@@ -1,21 +1,23 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, StyleSheet, FlatList, RefreshControl, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, Chip, Avatar, Searchbar, ActivityIndicator } from 'react-native-paper';
-import api from '../services/api';
 import { useAppTheme } from '../hooks/useAppTheme';
+import { usePaginatedList } from '../hooks/usePaginatedList';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import ListFooterSpinner from '../components/ListFooterSpinner';
 
 interface Member {
   id: string; firstName: string; lastName: string;
   email: string; role: string; isActive: boolean; avatarUrl: string | null;
 }
 
-type RoleFilter = 'ALL' | 'MEMBER' | 'LEADER' | 'PASTOR' | 'CHURCH_ADMIN';
+type RoleFilter = 'ALL' | 'MEMBER' | 'LEADER' | 'PASTOR' | 'CHURCH_ADMIN' | 'SUPER_ADMIN';
 
 const ROLE_FILTERS: { label: string; value: RoleFilter }[] = [
   { label: 'All', value: 'ALL' }, { label: 'Member', value: 'MEMBER' },
   { label: 'Leader', value: 'LEADER' }, { label: 'Pastor', value: 'PASTOR' },
-  { label: 'Admin', value: 'CHURCH_ADMIN' },
+  { label: 'Admin', value: 'CHURCH_ADMIN' }, { label: 'Super Admin', value: 'SUPER_ADMIN' },
 ];
 
 const ROLE_COLORS: Record<string, string> = {
@@ -34,22 +36,21 @@ function getInitials(firstName: string, lastName: string) {
 
 export default function MembersScreen() {
   const { isDark, c, primary } = useAppTheme();
-  const [members, setMembers] = useState<Member[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL');
+  const debouncedSearch = useDebouncedValue(search.trim(), 300);
 
-  const fetchMembers = async () => {
-    try {
-      const { data } = await api.get('/users/church-members?limit=200');
-      setMembers(data.data?.data || []);
-    } catch { /* silent */ } finally { setLoading(false); }
-  };
+  // The server filters (search: first/last name or email, case-insensitive; role: exact).
+  // Changing either reloads from page 1.
+  const params = useMemo(
+    () => ({ search: debouncedSearch || undefined, role: roleFilter === 'ALL' ? undefined : roleFilter }),
+    [debouncedSearch, roleFilter]
+  );
+  const list = usePaginatedList<Member>({ path: '/users/church-members', params });
+  const { items: members, loading, refreshing } = list;
 
-  useEffect(() => { fetchMembers(); }, []);
-  const onRefresh = async () => { setRefreshing(true); await fetchMembers(); setRefreshing(false); };
-
+  // Apply the same filters to what is already loaded, so typing or tapping a role chip responds
+  // immediately instead of waiting for the debounce and the request. Server results already match.
   const filtered = useMemo(() => {
     let result = members;
     if (roleFilter !== 'ALL') result = result.filter((m) => m.role === roleFilter);
@@ -63,6 +64,11 @@ export default function MembersScreen() {
     }
     return result;
   }, [members, search, roleFilter]);
+
+  // Server total for the current filters, except while a new filter is still on its way (or when
+  // everything is loaded anyway): then count what is on screen.
+  const filtersPending = search.trim() !== debouncedSearch || list.reloading;
+  const memberCount = filtersPending || !list.hasMore ? filtered.length : list.total;
 
   const renderMember = ({ item }: { item: Member }) => {
     const roleColor = ROLE_COLORS[item.role] ?? '#6B7280';
@@ -107,7 +113,10 @@ export default function MembersScreen() {
         data={filtered}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={list.refresh} />}
+        onEndReached={list.loadMore}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={<ListFooterSpinner visible={list.loadingMore} />}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View>
@@ -130,7 +139,7 @@ export default function MembersScreen() {
               ))}
             </View>
             <Text variant="bodySmall" style={{ color: c.textSecondary, marginBottom: 8 }}>
-              {filtered.length} member{filtered.length !== 1 ? 's' : ''}
+              {memberCount} member{memberCount !== 1 ? 's' : ''}
             </Text>
           </View>
         }

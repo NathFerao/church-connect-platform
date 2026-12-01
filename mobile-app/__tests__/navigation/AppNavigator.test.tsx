@@ -1,10 +1,11 @@
 import React from 'react';
+import { Linking } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import AppNavigator from '../../src/navigation/AppNavigator';
 import apiModule from '../../src/services/api';
 import type { MockApi } from '../helpers/apiMock';
-import { renderWithProviders, resetStores } from '../helpers/render';
+import { getInputByLabel, renderWithProviders, resetStores } from '../helpers/render';
 import { makeChurch, makeUser, ok, paginated } from '../helpers/fixtures';
 
 jest.mock('../../src/services/api', () => require('../helpers/apiMock'));
@@ -79,8 +80,50 @@ describe('AppNavigator', () => {
     expect(store.size).toBe(0);
   });
 
-  it.todo(
-    '[#25] ResetPassword is registered in the auth stack but NavigationContainer has no `linking` config ' +
-      'and no screen navigates to it, so a reset link cannot open it in the app: confirm the intended flow'
-  );
+  describe('[#25] password-reset links open ResetPassword', () => {
+    const RESET_LINK = 'https://church-connect-platform.vercel.app/reset-password?token=abc123';
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('[#25] opens ResetPassword with the link token when signed out', async () => {
+      jest.spyOn(Linking, 'getInitialURL').mockResolvedValue(RESET_LINK);
+      api.post.mockResolvedValue(ok(null));
+
+      renderWithProviders(<AppNavigator />);
+
+      expect(await screen.findByText('Enter your new password below.')).toBeTruthy();
+      expect(screen.queryByText('Sign in to your community')).toBeNull();
+
+      fireEvent.changeText(getInputByLabel('New Password'), 'newpassword1');
+      fireEvent.changeText(getInputByLabel('Confirm New Password'), 'newpassword1');
+      fireEvent.press(screen.getByText('Set New Password'));
+      await waitFor(() =>
+        expect(api.post).toHaveBeenCalledWith('/auth/reset-password', { token: 'abc123', newPassword: 'newpassword1' })
+      );
+    });
+
+    it('[#25] ignores a reset link when signed in and shows the main tabs', async () => {
+      jest.spyOn(Linking, 'getInitialURL').mockResolvedValue(RESET_LINK);
+      const user = makeUser();
+      store.set('auth_token', 'tok');
+      store.set('auth_user', JSON.stringify(user));
+      store.set('auth_church', JSON.stringify(makeChurch()));
+      mockBackend({ ...user, church: makeChurch() });
+
+      renderWithProviders(<AppNavigator />);
+
+      expect(await screen.findByText('Welcome, Jane')).toBeTruthy();
+      expect(screen.queryByText('Enter your new password below.')).toBeNull();
+    });
+
+    it('[#25] leaves the Google OAuth callback to the Login screen', async () => {
+      jest.spyOn(Linking, 'getInitialURL').mockResolvedValue('churchconnect://auth/callback?token=jwt');
+
+      renderWithProviders(<AppNavigator />);
+
+      expect(await screen.findByText('Sign in to your community')).toBeTruthy();
+    });
+  });
 });

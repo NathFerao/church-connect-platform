@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { AnnouncementService } from '../services/announcement.service';
-import { successResponse, parseQueryParams } from '../utils/helpers';
+import { successResponse, parseQueryParams, SORTABLE_FIELDS } from '../utils/helpers';
 import { getParam } from '../utils/params';
 
 export class AnnouncementController {
@@ -12,7 +12,7 @@ export class AnnouncementController {
 
   getAll = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const params = parseQueryParams(req.query);
+      const params = parseQueryParams(req.query, SORTABLE_FIELDS.announcement);
       const result = await this.announcementService.getAnnouncements(
         req.churchId!,
         req.user!.id,

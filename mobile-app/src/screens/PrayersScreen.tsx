@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   View, StyleSheet, FlatList, RefreshControl, Alert,
   KeyboardAvoidingView, Platform, ScrollView,
@@ -7,13 +7,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card, Text, Chip, IconButton, FAB, Portal, Modal, TextInput, Button, SegmentedButtons } from 'react-native-paper';
 import api from '../services/api';
 import { useAppTheme } from '../hooks/useAppTheme';
+import { usePaginatedList } from '../hooks/usePaginatedList';
+import ListFooterSpinner from '../components/ListFooterSpinner';
 import { format } from 'date-fns';
 
 interface PrayerRequest {
   id: string; title: string; description: string;
   category: string; status: string; createdAt: string;
-  requester: { firstName: string; lastName: string };
+  isAnonymous?: boolean;
+  // null for anonymous requests made by someone else
+  requester: { firstName: string; lastName: string } | null;
   _count: { prayers: number };
+  // Whether the current user has prayed for this request (set by the backend)
+  hasPrayed?: boolean;
 }
 
 type Category = 'HEALING' | 'FAMILY' | 'FINANCES' | 'GUIDANCE' | 'THANKSGIVING' | 'OTHER';
@@ -31,24 +37,14 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 export default function PrayersScreen() {
   const { c, primary } = useAppTheme();
-  const [prayers, setPrayers] = useState<PrayerRequest[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
-  const [prayedSet, setPrayedSet] = useState<Set<string>>(new Set());
+  const list = usePaginatedList<PrayerRequest>({ path: '/prayers' });
+  const { items: prayers, setItems: setPrayers, loading, refreshing } = list;
   const [modalVisible, setModalVisible] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<Category>('OTHER');
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchPrayers = async () => {
-    try {
-      const { data } = await api.get('/prayers?limit=50');
-      setPrayers(data.data?.data || []);
-    } catch { /* silent */ }
-  };
-
-  useEffect(() => { fetchPrayers(); }, []);
-  const onRefresh = async () => { setRefreshing(true); await fetchPrayers(); setRefreshing(false); };
   const openModal = () => { setTitle(''); setDescription(''); setCategory('OTHER'); setModalVisible(true); };
 
   const handleSubmit = async () => {
@@ -57,22 +53,26 @@ export default function PrayersScreen() {
     try {
       await api.post('/prayers', { title: title.trim(), description: description.trim(), category });
       setModalVisible(false);
-      await fetchPrayers();
+      await list.reload(); // new requests sort to the top of page 1
     } catch (error: any) {
       Alert.alert('Error', error?.response?.data?.error || 'Could not submit prayer request');
     } finally { setSubmitting(false); }
   };
 
-  const togglePray = async (id: string) => {
-    const hasPrayed = prayedSet.has(id);
+  const togglePray = async (prayer: PrayerRequest) => {
+    const { id } = prayer;
+    const hasPrayed = prayer.hasPrayed === true;
     try {
       if (hasPrayed) {
         await api.delete(`/prayers/${id}/pray`);
-        setPrayedSet((s) => { const n = new Set(s); n.delete(id); return n; });
       } else {
         await api.post(`/prayers/${id}/pray`);
-        setPrayedSet((s) => new Set(s).add(id));
       }
+      setPrayers((prev) => prev.map((p) => (p.id !== id ? p : {
+        ...p,
+        hasPrayed: !hasPrayed,
+        _count: { ...p._count, prayers: Math.max(0, (p._count?.prayers ?? 0) + (hasPrayed ? -1 : 1)) },
+      })));
     } catch (error: any) {
       Alert.alert('Error', error?.response?.data?.error || 'Failed to update prayer');
     }
@@ -84,12 +84,15 @@ export default function PrayersScreen() {
         data={prayers}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={list.refresh} />}
+        onEndReached={list.loadMore}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={<ListFooterSpinner visible={list.loadingMore} />}
         ListHeaderComponent={
           <Text variant="headlineSmall" style={[styles.heading, { color: c.text }]}>Prayer Requests</Text>
         }
         renderItem={({ item }) => {
-          const prayed = prayedSet.has(item.id);
+          const prayed = item.hasPrayed === true;
           const catColor = CATEGORY_COLORS[item.category] ?? '#6B7280';
           return (
             <Card style={[styles.card, { backgroundColor: c.surface }]}>
@@ -99,7 +102,7 @@ export default function PrayersScreen() {
                   <View style={styles.prayButton}>
                     <IconButton icon={prayed ? 'heart' : 'heart-outline'}
                       iconColor={prayed ? '#EF4444' : c.textSecondary}
-                      size={20} onPress={() => togglePray(item.id)} />
+                      size={20} onPress={() => togglePray(item)} />
                     <Text variant="bodySmall" style={{ color: c.textSecondary }}>{item._count.prayers}</Text>
                   </View>
                 </View>
@@ -109,13 +112,15 @@ export default function PrayersScreen() {
                 </Chip>
                 <Text variant="bodyMedium" style={[styles.description, { color: c.textSecondary }]}>{item.description}</Text>
                 <Text variant="bodySmall" style={{ color: c.textSecondary, fontSize: 12 }}>
-                  {item.requester.firstName} {item.requester.lastName} • {format(new Date(item.createdAt), 'MMM d')}
+                  {item.isAnonymous || !item.requester
+                    ? 'Anonymous'
+                    : `${item.requester.firstName} ${item.requester.lastName}`} • {format(new Date(item.createdAt), 'MMM d')}
                 </Text>
               </Card.Content>
             </Card>
           );
         }}
-        ListEmptyComponent={<Text style={[styles.empty, { color: c.textSecondary }]}>No prayer requests yet</Text>}
+        ListEmptyComponent={!loading ? <Text style={[styles.empty, { color: c.textSecondary }]}>No prayer requests yet</Text> : null}
       />
 
       <FAB icon="plus" style={[styles.fab, { backgroundColor: primary }]} onPress={openModal} />

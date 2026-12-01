@@ -5,6 +5,7 @@ import { Card, Text, Avatar } from 'react-native-paper';
 import { useAuthStore } from '../stores/auth.store';
 import { useAppTheme } from '../hooks/useAppTheme';
 import api from '../services/api';
+import { assetUrl } from '../utils/assetUrl';
 
 interface Stats {
   announcements: number;
@@ -125,7 +126,8 @@ export default function DashboardScreen() {
                 {/* Church logo if available */}
                 {church.logoUrl ? (
                   <Image
-                    source={{ uri: church.logoUrl }}
+                    testID="church-logo"
+                    source={{ uri: assetUrl(church.logoUrl)! }}
                     style={styles.churchLogo}
                     resizeMode="contain"
                   />

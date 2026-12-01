@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { EventService } from '../services/event.service';
-import { successResponse, parseQueryParams } from '../utils/helpers';
+import { successResponse, parseQueryParams, SORTABLE_FIELDS } from '../utils/helpers';
 import { getParam } from '../utils/params';
 import { ForbiddenError } from '../utils/errors';
 
@@ -18,7 +18,7 @@ export class EventController {
 
   getAll = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const params = parseQueryParams(req.query);
+      const params = parseQueryParams(req.query, SORTABLE_FIELDS.event);
       const result = await this.eventService.getEvents(this.getChurchId(req), params, req.user!.id);
       res.json(successResponse(result));
     } catch (error) { next(error); }

@@ -52,6 +52,7 @@ Requests flow **routes → controllers → services → repositories → Prisma*
 - Controllers are classes with arrow-function handlers that call a service and respond with helpers from `utils/helpers.ts` (`successResponse`, `paginatedResponse`).
 - Services hold the business rules: per-resource permission checks (e.g. author-or-admin edits) and church ownership checks.
 - Repositories extend `BaseRepository<T>` (`repositories/base.repository.ts`), which wraps a Prisma delegate and adds church-scoped queries such as `findByChurch`.
+- Paging: `parseQueryParams` (`utils/helpers.ts`) clamps `?limit=` to `MAX_PAGE_LIMIT` (200). The clients load 20 per page and fetch more on demand. `GET /users/church-members` also takes `search` (name or email, case-insensitive) and `role`. Filter on the server, never over a loaded page.
 - Response shape: `{ success, data, message }`. Paginated endpoints nest it as `data: { data: [...], pagination: { page, limit, total, totalPages } }`, so clients read lists as `res.data.data?.data ?? []`. List endpoints take `page`, `limit`, `sortBy` and `sortOrder` query params.
 - Throw the `AppError` subclasses from `utils/errors.ts` (`BadRequestError`, `NotFoundError`, `ForbiddenError`, ...). `middleware/errorHandler.ts` turns them into HTTP responses.
 - Configuration and env defaults live in `config/constants.ts`. Other `config/` files cover Prisma, Redis (which is skipped when it isn't configured), nodemailer SMTP and the Passport Google OAuth strategy, which is only registered when `GOOGLE_CLIENT_ID`/`SECRET` are set.
@@ -66,9 +67,13 @@ Requests flow **routes → controllers → services → repositories → Prisma*
 
 ### Auth details
 
-- JWT payload: `{ userId, email, churchId, role }`. Logout blacklists the token in Redis only when Redis is configured. Without Redis (the current production setup), tokens stay valid until they expire.
+- JWT payload: `{ userId, email, churchId, role }`. Logout stores a SHA-256 hash of the token in the `revoked_tokens` table until it expires, and `authenticate` rejects revoked tokens (`utils/tokens.ts`). No Redis needed.
+- `POST /churches/register` (create a church plus its first admin) is super-admin only. `POST /auth/register` ignores any `churchId`: new users start unassigned.
+- A church must always keep at least one active `CHURCH_ADMIN`. Demoting or deactivating the last one is refused (`user.service.ts`), and the web members page disables those controls.
+- Every create/update service runs the body through `pickFields(data, EDITABLE_FIELDS)` (`utils/helpers.ts`), so `churchId`, `authorId`, `isFeatured` (staff only) and unknown keys are never written. List endpoints only sort by the fields in `SORTABLE_FIELDS`; anything else is a 400.
 - Google OAuth (`routes/auth.routes.ts`): `/auth/google?source=mobile&redirect_uri=...` packs `source` and `redirect_uri` into the base64 OAuth `state`. The callback redirects to `<redirect_uri or churchconnect://auth/callback>?token=` for mobile, or to `${FRONTEND_URL}/auth/callback?token=` for web. The JWT travels in that URL, so `redirect_uri` is checked in both steps against a URL-scheme allowlist (`config.mobileRedirectSchemes`, env `MOBILE_REDIRECT_SCHEMES`). It defaults to `churchconnect`, and also allows `exp`/`exps` in development. The web redirect never takes a URL from the request.
 - Clients build the OAuth URL as `${API_BASE}/auth/google`, where the base already ends in `/api/v1`. Don't append `/api/v1` again.
+- Password-reset emails link to `${FRONTEND_URL}/reset-password?token=`. On Android that link opens the app through App Links: the intent filter is in `mobile-app/app.json`, and `/.well-known/assetlinks.json` is served from the web app's env vars `ANDROID_CERT_SHA256` / `ANDROID_APP_PACKAGE` (`web-frontend/src/lib/assetlinks.ts`). The host `church-connect-platform.vercel.app` is hardcoded in `app.json` and in the mobile `linking` prefixes (`mobile-app/src/navigation/linking.ts`).
 - Mobile OAuth uses `WebBrowser.openAuthSessionAsync`, with a `Linking` URL listener as a fallback. It only works in dev or production builds, not in Expo Go.
 - `.normalizeEmail()` was deliberately removed from the `assign-to-church` validator because it changed Gmail addresses and broke user lookups. Don't add it back to lookup-by-email validators.
 
@@ -122,4 +127,4 @@ Run `npm test` at the root for all three apps, or `npm test` inside one app.
 
 ## Status
 
-The mobile app has not yet been tested against the hosted Render backend. Features not started: push notifications, Redis (Upstash) token blacklisting, media uploads beyond church logos, in-app messaging and a sermon library.
+The mobile app has not yet been tested against the hosted Render backend. Features not started: push notifications, media uploads beyond church logos, in-app messaging and a sermon library.

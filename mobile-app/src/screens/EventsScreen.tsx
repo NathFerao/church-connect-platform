@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState } from 'react';
 import {
   View, StyleSheet, FlatList, RefreshControl,
   ScrollView, TouchableOpacity, Alert, Switch,
@@ -16,16 +16,19 @@ import {
 import api from '../services/api';
 import { useAppTheme } from '../hooks/useAppTheme';
 import { useAuthStore } from '../stores/auth.store';
+import { usePaginatedList } from '../hooks/usePaginatedList';
+import ListFooterSpinner from '../components/ListFooterSpinner';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-
-interface EventRegistration { id: string; userId: string; }
 
 interface Event {
   id: string; title: string; description: string; type: string;
   location: string | null; startTime: string; endTime: string;
   isAllDay: boolean; isPublic: boolean; maxCapacity: number | null;
-  recurrenceGroupId: string | null; registrations?: EventRegistration[];
+  recurrenceGroupId: string | null;
+  // Set by the backend for the current user
+  isRegistered?: boolean;
+  _count?: { registrations: number };
 }
 
 type EventType =
@@ -58,9 +61,23 @@ const CREATOR_ROLES = ['SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'LEADER'];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function getRegs(event: Event): EventRegistration[] {
-  return Array.isArray(event.registrations) ? event.registrations : [];
+function getRegCount(event: Event): number {
+  return event._count?.registrations ?? 0;
 }
+
+/** Sets the current user's registration on an event and adjusts the count to match. */
+function withRegistration(event: Event, registered: boolean): Event {
+  const delta = registered ? 1 : -1;
+  return {
+    ...event,
+    isRegistered: registered,
+    _count: { ...event._count, registrations: Math.max(0, getRegCount(event) + delta) },
+  };
+}
+
+// Sort order the list is requested in; month grouping relies on it holding across pages.
+const EVENT_LIST_PARAMS = { sortBy: 'startTime', sortOrder: 'asc' };
+const logFetchError = (err: unknown) => console.error('fetchEvents error:', err);
 
 function groupByMonth(events: Event[]) {
   const groups: { title: string; data: Event[] }[] = [];
@@ -84,11 +101,9 @@ export default function EventsScreen() {
 
   const userRole: string = user?.role ?? '';
   const canCreate = CREATOR_ROLES.includes(userRole);
-  const userId = user?.id ?? '';
 
-  const [events, setEvents] = useState<Event[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const list = usePaginatedList<Event>({ path: '/events', params: EVENT_LIST_PARAMS, onError: logFetchError });
+  const { items: events, setItems: setEvents, loading, refreshing } = list;
   const [registeringId, setRegisteringId] = useState<string | null>(null);
   const [createVisible, setCreateVisible] = useState(false);
 
@@ -116,45 +131,21 @@ export default function EventsScreen() {
 
   // ── Fetch ─────────────────────────────────────────────────────────────────
 
-  const fetchEvents = useCallback(async () => {
-    try {
-      const { data } = await api.get('/events?limit=200&page=1&sortBy=startTime&sortOrder=asc');
-      const list: Event[] = data.data?.data ?? data.data ?? [];
-      setEvents(list);
-    } catch (err) {
-      console.error('fetchEvents error:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { fetchEvents(); }, [fetchEvents]);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await fetchEvents();
-    setRefreshing(false);
-  };
+  // Creating or deleting shifts every later page, so those reload from page 1.
+  const fetchEvents = list.reload;
 
   // ── Registration (optimistic) ─────────────────────────────────────────────
 
-  const isRegistered = (event: Event) => getRegs(event).some((r) => r.userId === userId);
+  const isRegistered = (event: Event) => event.isRegistered === true;
   const isFull = (event: Event) =>
-    event.maxCapacity !== null && getRegs(event).length >= event.maxCapacity;
+    event.maxCapacity !== null && getRegCount(event) >= event.maxCapacity;
 
   const handleRegister = async (event: Event) => {
     const wasRegistered = isRegistered(event);
 
     // Optimistically update UI immediately
     setEvents((prev) =>
-      prev.map((e) => {
-        if (e.id !== event.id) return e;
-        const regs = getRegs(e);
-        const updatedRegs = wasRegistered
-          ? regs.filter((r) => r.userId !== userId)
-          : [...regs, { id: `temp-${Date.now()}`, userId }];
-        return { ...e, registrations: updatedRegs };
-      })
+      prev.map((e) => (e.id === event.id ? withRegistration(e, !wasRegistered) : e))
     );
 
     setRegisteringId(event.id);
@@ -167,14 +158,7 @@ export default function EventsScreen() {
     } catch (error: any) {
       // Revert optimistic update on failure
       setEvents((prev) =>
-        prev.map((e) => {
-          if (e.id !== event.id) return e;
-          const regs = getRegs(e);
-          const reverted = wasRegistered
-            ? [...regs, { id: `temp-${Date.now()}`, userId }]
-            : regs.filter((r) => r.userId !== userId);
-          return { ...e, registrations: reverted };
-        })
+        prev.map((e) => (e.id === event.id ? withRegistration(e, wasRegistered) : e))
       );
       Alert.alert('Error', error?.response?.data?.error || 'Action failed');
     } finally {
@@ -277,7 +261,7 @@ export default function EventsScreen() {
     const full = isFull(item);
     const busy = registeringId === item.id;
     const typeColor = EVENT_TYPE_COLORS[item.type] ?? '#6B7280';
-    const regs = getRegs(item);
+    const regCount = getRegCount(item);
 
     return (
       <TouchableOpacity onLongPress={() => canCreate && handleDelete(item)} activeOpacity={0.85}>
@@ -319,7 +303,7 @@ export default function EventsScreen() {
               {item.maxCapacity !== null && (
                 <Text variant="bodySmall"
                   style={[styles.eventMeta, { color: full ? '#EF4444' : c.textSecondary }, full && styles.fullText]}>
-                  {regs.length}/{item.maxCapacity} spots{full ? ' · FULL' : ''}
+                  {regCount}/{item.maxCapacity} spots{full ? ' · FULL' : ''}
                 </Text>
               )}
             </View>
@@ -343,7 +327,12 @@ export default function EventsScreen() {
 
   // ── Flat grouped data ─────────────────────────────────────────────────────
 
-  const groups = groupByMonth(events);
+  // Pages arrive in startTime order; sorting the merged list again keeps one header per month
+  // even if an event shifted between pages while loading.
+  const sorted = [...events].sort(
+    (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
+  );
+  const groups = groupByMonth(sorted);
   const flatData: (string | Event)[] = [];
   groups.forEach((g) => { flatData.push(g.title); g.data.forEach((e) => flatData.push(e)); });
 
@@ -365,7 +354,10 @@ export default function EventsScreen() {
         data={flatData}
         keyExtractor={(item) => (typeof item === 'string' ? `header-${item}` : item.id)}
         contentContainerStyle={styles.list}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={list.refresh} />}
+        onEndReached={list.loadMore}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={<ListFooterSpinner visible={list.loadingMore} />}
         renderItem={({ item }) =>
           typeof item === 'string' ? (
             <Text variant="titleMedium"

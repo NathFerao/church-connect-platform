@@ -4,6 +4,7 @@ import { useEffect, useState, FormEvent, ChangeEvent } from 'react';
 import AppShell from '@/components/layout/AppShell';
 import { useAuthStore, useThemeStore } from '@/lib/stores';
 import api from '@/lib/api';
+import { assetUrl } from '@/lib/asset-url';
 import toast from 'react-hot-toast';
 
 type Tab = 'profile' | 'church';
@@ -245,7 +246,7 @@ export default function SettingsPage() {
                 <div className="flex items-center gap-4">
                   {churchForm.logoUrl && (
                     <img
-                      src={`http://localhost:5000${churchForm.logoUrl}`}
+                      src={assetUrl(churchForm.logoUrl)}
                       alt="Church logo"
                       className="w-20 h-20 object-contain border border-border rounded"
                     />

@@ -1,8 +1,20 @@
 import { PrayerRequest } from '@prisma/client';
 import { PrayerRequestRepository } from '../repositories/prayer.repository';
-import { NotFoundError, ForbiddenError, ConflictError } from '../utils/errors';
+import { NotFoundError, ForbiddenError, ConflictError, BadRequestError } from '../utils/errors';
 import { PaginationParams, PaginatedResponse } from '../types';
-import { paginatedResponse } from '../utils/helpers';
+import { paginatedResponse, pickFields } from '../utils/helpers';
+
+/** Fields the requester may set when creating or editing a request. */
+const EDITABLE_FIELDS = ['title', 'description', 'category', 'isAnonymous', 'isPrivate'] as const;
+
+/** A prayer request as the list endpoint returns it. */
+export type PrayerRequestView = Omit<PrayerRequest, 'requesterId'> & {
+  requesterId: string | null;
+  requester?: { id: string; firstName: string; lastName: string; avatarUrl: string | null } | null;
+  _count?: { prayers: number; comments: number };
+  /** Whether the current user has already prayed for this request. */
+  hasPrayed: boolean;
+};
 
 export class PrayerService {
   private prayerRepository: PrayerRequestRepository;
@@ -15,8 +27,19 @@ export class PrayerService {
     churchId: string,
     userId: string,
     params: PaginationParams
-  ): Promise<PaginatedResponse<PrayerRequest>> {
-    const prayers = await this.prayerRepository.findByChurch(churchId, userId, params);
+  ): Promise<PaginatedResponse<PrayerRequestView>> {
+    const rows = await this.prayerRepository.findByChurch(churchId, userId, params);
+
+    const prayers = rows.map(({ prayers: myPrayers, ...request }) => {
+      const view: PrayerRequestView = { ...request, hasPrayed: myPrayers.length > 0 };
+      // Anonymous requests reveal who asked only to the requester themselves
+      if (request.isAnonymous && request.requesterId !== userId) {
+        view.requester = null;
+        view.requesterId = null;
+      }
+      return view;
+    });
+
     const total = await this.prayerRepository.count({ 
       churchId,
       OR: [
@@ -40,7 +63,7 @@ export class PrayerService {
     churchId: string
   ): Promise<PrayerRequest> {
     return this.prayerRepository.create({
-      ...data,
+      ...pickFields(data, EDITABLE_FIELDS),
       requesterId,
       churchId,
       status: 'ACTIVE',
@@ -63,16 +86,21 @@ export class PrayerService {
       throw new ForbiddenError('Only the requester can update this prayer request');
     }
 
-    return this.prayerRepository.update(id, data);
+    return this.prayerRepository.update(id, pickFields(data, EDITABLE_FIELDS));
   }
 
   async markAsAnswered(id: string, userId: string, churchId: string): Promise<PrayerRequest> {
-    return this.updatePrayerRequest(
-      id,
-      { status: 'ANSWERED', answeredAt: new Date() },
-      userId,
-      churchId
-    );
+    const prayer = await this.prayerRepository.findById(id);
+
+    if (!prayer || prayer.churchId !== churchId) {
+      throw new NotFoundError('Prayer request not found');
+    }
+
+    if (prayer.requesterId !== userId) {
+      throw new ForbiddenError('Only the requester can update this prayer request');
+    }
+
+    return this.prayerRepository.update(id, { status: 'ANSWERED', answeredAt: new Date() });
   }
 
   async addPrayer(prayerRequestId: string, userId: string, churchId: string): Promise<void> {
@@ -98,6 +126,9 @@ export class PrayerService {
       throw new NotFoundError('Prayer request not found');
     }
 
-    await this.prayerRepository.removePrayer(prayerRequestId, userId);
+    const removed = await this.prayerRepository.removePrayer(prayerRequestId, userId);
+    if (!removed) {
+      throw new BadRequestError('You have not prayed for this request');
+    }
   }
 }

@@ -12,7 +12,7 @@ export class PrayerRequestRepository extends BaseRepository<PrayerRequest> {
     churchId: string,
     userId: string,
     params?: PaginationParams
-  ): Promise<PrayerRequest[]> {
+  ) {
     const { page = 1, limit = 10, sortBy = 'createdAt', sortOrder = 'desc' } = params || {};
 
     return prisma.prayerRequest.findMany({
@@ -31,6 +31,8 @@ export class PrayerRequestRepository extends BaseRepository<PrayerRequest> {
           select: { id: true, firstName: true, lastName: true, avatarUrl: true },
         },
         _count: { select: { prayers: true, comments: true } },
+        // The current user's own prayer, if any (used for hasPrayed)
+        prayers: { where: { userId }, select: { id: true } },
       },
     });
   }
@@ -39,12 +41,12 @@ export class PrayerRequestRepository extends BaseRepository<PrayerRequest> {
     return prisma.prayer.create({ data: { prayerRequestId, userId } });
   }
 
-  async removePrayer(prayerRequestId: string, userId: string): Promise<void> {
-    await prisma.prayer.delete({
-      where: {
-        prayerRequestId_userId: { prayerRequestId, userId },
-      },
+  /** Returns false when the user had not prayed for this request. */
+  async removePrayer(prayerRequestId: string, userId: string): Promise<boolean> {
+    const { count } = await prisma.prayer.deleteMany({
+      where: { prayerRequestId, userId },
     });
+    return count > 0;
   }
 
   async hasPrayed(prayerRequestId: string, userId: string): Promise<boolean> {

@@ -1,7 +1,21 @@
-import { Testimony } from '@prisma/client';
+import { Testimony, Prisma } from '@prisma/client';
 import prisma from '../config/database';
 import { BaseRepository } from './base.repository';
 import { PaginationParams } from '../types';
+
+/**
+ * Who is looking at the list: staff see every testimony; everyone else sees
+ * published ones plus their own drafts.
+ */
+export interface TestimonyViewer {
+  userId: string;
+  includeUnpublished: boolean;
+}
+
+const visibleTo = (churchId: string, viewer: TestimonyViewer): Prisma.TestimonyWhereInput =>
+  viewer.includeUnpublished
+    ? { churchId }
+    : { churchId, OR: [{ isPublished: true }, { authorId: viewer.userId }] };
 
 export class TestimonyRepository extends BaseRepository<Testimony> {
   constructor() {
@@ -10,18 +24,13 @@ export class TestimonyRepository extends BaseRepository<Testimony> {
 
   async findByChurch(
     churchId: string,
-    params?: PaginationParams,
-    includeUnpublished = false
+    viewer: TestimonyViewer,
+    params?: PaginationParams
   ): Promise<Testimony[]> {
     const { page = 1, limit = 10, sortBy = 'createdAt', sortOrder = 'desc' } = params || {};
 
-    const where: any = { churchId };
-    if (!includeUnpublished) {
-      where.isPublished = true;
-    }
-
     return prisma.testimony.findMany({
-      where,
+      where: visibleTo(churchId, viewer),
       skip: (page - 1) * limit,
       take: limit,
       orderBy: { [sortBy]: sortOrder as 'asc' | 'desc' },
@@ -51,9 +60,7 @@ export class TestimonyRepository extends BaseRepository<Testimony> {
     });
   }
 
-  async countByChurch(churchId: string, includeUnpublished = false): Promise<number> {
-    const where: any = { churchId };
-    if (!includeUnpublished) where.isPublished = true;
-    return prisma.testimony.count({ where });
+  async countByChurch(churchId: string, viewer: TestimonyViewer): Promise<number> {
+    return prisma.testimony.count({ where: visibleTo(churchId, viewer) });
   }
 }

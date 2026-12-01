@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import AppShell from '@/components/layout/AppShell';
+import LoadMore from '@/components/list/LoadMore';
+import { usePaginatedList } from '@/lib/hooks/usePaginatedList';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useThemeStore } from '@/lib/stores/theme.store';
 import api from '@/lib/api';
@@ -15,9 +17,12 @@ interface PrayerRequest {
   category: string;
   status: string;
   isAnonymous: boolean;
-  requester: { firstName: string; lastName: string };
+  /** null for anonymous requests made by someone else */
+  requester: { firstName: string; lastName: string } | null;
   createdAt: string;
   _count: { prayers: number; comments: number };
+  /** Whether the current user has already prayed for this request */
+  hasPrayed?: boolean;
 }
 
 const CAT_COLORS: Record<string, string> = {
@@ -28,24 +33,13 @@ const CAT_COLORS: Record<string, string> = {
 export default function PrayersPage() {
   const { primary } = useThemeStore();
   const userId = useAuthStore((s) => s.user?.id || '');
-  const [items, setItems] = useState<PrayerRequest[]>([]);
-  const [loading, setLoading] = useState(true);
+  const list = usePaginatedList<PrayerRequest>('/prayers', {
+    params: { sortBy: 'createdAt', sortOrder: 'desc' },
+    errorMessage: 'Failed to load prayer requests',
+  });
+  const { items, setItems, loading } = list;
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: '', description: '', category: 'OTHER', isAnonymous: false, isPrivate: false });
-  const [prayedSet, setPrayedSet] = useState<Set<string>>(new Set());
-
-  const fetchData = async () => {
-    try {
-      const { data } = await api.get('/prayers?limit=50&sortBy=createdAt&sortOrder=desc');
-      setItems(data.data?.data || []);
-    } catch {
-      toast.error('Failed to load prayer requests');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { fetchData(); }, []);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,26 +48,37 @@ export default function PrayersPage() {
       toast.success('Prayer request submitted');
       setShowForm(false);
       setForm({ title: '', description: '', category: 'OTHER', isAnonymous: false, isPrivate: false });
-      fetchData();
+      list.reload();
     } catch (err: any) {
       toast.error(err?.response?.data?.error || 'Failed to create');
     }
   };
 
-  const togglePray = async (id: string) => {
-    const alreadyPrayed = prayedSet.has(id);
+  const togglePray = async (item: PrayerRequest) => {
+    const alreadyPrayed = !!item.hasPrayed;
     try {
       if (alreadyPrayed) {
-        await api.delete(`/prayers/${id}/pray`);
-        setPrayedSet((s) => { const n = new Set(s); n.delete(id); return n; });
+        await api.delete(`/prayers/${item.id}/pray`);
         toast.success('Prayer removed');
       } else {
-        await api.post(`/prayers/${id}/pray`);
-        setPrayedSet((s) => new Set(s).add(id));
+        await api.post(`/prayers/${item.id}/pray`);
         toast.success('Praying for this request');
       }
-      // ✅ Refresh the list to get updated counts
-      fetchData();
+      // Update this item in place: flip the prayed state and adjust the count
+      setItems((list) =>
+        list.map((p) =>
+          p.id === item.id
+            ? {
+                ...p,
+                hasPrayed: !alreadyPrayed,
+                _count: {
+                  ...p._count,
+                  prayers: Math.max(0, (p._count?.prayers || 0) + (alreadyPrayed ? -1 : 1)),
+                },
+              }
+            : p
+        )
+      );
     } catch (err: any) {
       toast.error(err?.response?.data?.error || 'Error');
     }
@@ -152,7 +157,7 @@ export default function PrayersPage() {
           </div>
         ) : (
           items.map((item) => {
-            const prayed = prayedSet.has(item.id);
+            const prayed = !!item.hasPrayed;
             return (
               <div key={item.id} className="bg-card rounded-xl border border-border shadow-sm p-4">
                 <div className="flex items-start justify-between">
@@ -167,7 +172,7 @@ export default function PrayersPage() {
                   </div>
                   {/* ✅ Changed to HandHeart icon and updated styling */}
                   <button
-                    onClick={() => togglePray(item.id)}
+                    onClick={() => togglePray(item)}
                     className={`flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-full border transition-colors ${
                       prayed
                         ? 'bg-indigo-100 dark:bg-indigo-950 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-400'
@@ -191,6 +196,15 @@ export default function PrayersPage() {
           })
         )}
       </div>
+      {!loading && (
+        <LoadMore
+          shown={items.length}
+          total={list.total}
+          hasMore={list.hasMore}
+          loadingMore={list.loadingMore}
+          onLoadMore={list.loadMore}
+        />
+      )}
     </AppShell>
   );
 }

@@ -63,7 +63,7 @@ function card(title: string) {
 describe('EventsScreen: list', () => {
   it('requests events sorted by start time and groups them under month headers', async () => {
     await renderAs();
-    expect(api.get).toHaveBeenCalledWith('/events?limit=200&page=1&sortBy=startTime&sortOrder=asc');
+    expect(api.get).toHaveBeenCalledWith('/events?limit=20&page=1&sortBy=startTime&sortOrder=asc');
     expect(screen.getByText('May 2026')).toBeTruthy();
     expect(screen.getByText('June 2026')).toBeTruthy();
     expect(screen.getByText('Youth Camp')).toBeTruthy();

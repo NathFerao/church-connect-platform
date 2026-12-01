@@ -34,6 +34,25 @@ export const paginated = <T>(items: T[], total = items.length) =>
     },
   });
 
+/**
+ * One page of the backend's paginated list shape, for paging tests.
+ * `totalPages` defaults to `ceil(total / limit)`.
+ */
+export const paginatedPage = <T>(
+  items: T[],
+  { page = 1, limit = 20, total = items.length, totalPages }: { page?: number; limit?: number; total?: number; totalPages?: number } = {}
+) =>
+  ok({
+    success: true,
+    data: {
+      data: items,
+      pagination: { page, limit, total, totalPages: totalPages ?? Math.max(1, Math.ceil(total / limit)) },
+    },
+  });
+
+/** Reads the query params of a GET URL, e.g. `queryOf(url).get('page')`. */
+export const queryOf = (url: string) => new URLSearchParams(url.split('?')[1] ?? '');
+
 /** The backend's single-object shape: `{ success, data }`. */
 export const single = (data: unknown) => ok({ success: true, data });
 
@@ -47,15 +66,16 @@ export const apiError = (status: number, error: string) =>
 
 /**
  * Routes GET calls by URL prefix. Unmatched URLs reject, so a test fails loudly
- * if a page starts calling an endpoint nobody stubbed.
+ * if a page starts calling an endpoint nobody stubbed. Each handler receives
+ * the full URL, so it can answer by query params (page, search, role…).
  */
-export function routeGet(routes: Record<string, () => Promise<unknown>>) {
+export function routeGet(routes: Record<string, (url: string) => Promise<unknown>>) {
   apiMock.get.mockImplementation((url: string) => {
     const path = url.split('?')[0];
     const key = Object.keys(routes)
       .sort((a, b) => b.length - a.length)
       .find((k) => path === k || path.startsWith(k));
-    if (key) return routes[key]();
+    if (key) return routes[key](url);
     return Promise.reject(new Error(`Unexpected GET ${url}`));
   });
 }

@@ -5,7 +5,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   LayoutDashboard, Bell, Heart, BookOpen,
-  Calendar, Users, MessageSquare, Settings,
+  Calendar, Users, Settings,
   Moon, Sun, LogOut, Building2, UserPlus
 } from "lucide-react"
 import {
@@ -23,7 +23,6 @@ const MAIN_NAV = [
   { label: 'Testimonies',     url: '/testimonies',    icon: BookOpen },
   { label: 'Events',          url: '/events',         icon: Calendar },
   { label: 'Members',         url: '/members',        icon: Users },
-  { label: 'Messages',        url: '/messages',       icon: MessageSquare },
 ];
 
 const SETTINGS_NAV = [

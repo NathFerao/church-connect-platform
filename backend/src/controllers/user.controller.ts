@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import { UserService } from '../services/user.service';
-import { successResponse } from '../utils/helpers';
+import { successResponse, parseQueryParams, SORTABLE_FIELDS } from '../utils/helpers';
+
+const USER_ROLES: string[] = ['SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'LEADER', 'MEMBER'];
 import bcrypt from 'bcryptjs';
 import { ConflictError, BadRequestError, ForbiddenError } from '../utils/errors';
 
@@ -64,13 +66,22 @@ export class UserController {
         throw new ForbiddenError('You must be assigned to a church to view members');
       }
 
-      const { page = 1, limit = 50, sortBy = 'createdAt', sortOrder = 'desc' } = req.query;
+      const params = parseQueryParams(req.query, SORTABLE_FIELDS.user, {
+        limit: 50,
+        sortBy: 'createdAt',
+        sortOrder: 'desc',
+      });
 
-      const members = await this.userService.getChurchMembers(churchId, {
-        page: Number(page),
-        limit: Number(limit),
-        sortBy: sortBy as string,
-        sortOrder: sortOrder as 'asc' | 'desc',
+      // Optional filters, applied on the server so they work across pages
+      const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+      const role = typeof req.query.role === 'string' && req.query.role !== 'ALL' ? req.query.role : undefined;
+      if (role && !USER_ROLES.includes(role)) {
+        throw new BadRequestError(`Unknown role "${role}". Allowed: ${USER_ROLES.join(', ')}`);
+      }
+
+      const members = await this.userService.getChurchMembers(churchId, params, {
+        search: search || undefined,
+        role,
       });
 
       res.json(successResponse(members, 'Members fetched successfully'));

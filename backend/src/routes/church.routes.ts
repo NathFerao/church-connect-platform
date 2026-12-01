@@ -8,9 +8,13 @@ import { validators } from '../utils/validators';
 const router = Router();
 const churchController = new ChurchController();
 
-// Public route - no auth needed (for church registration page)
+// All routes below require authentication
+router.use(authenticate);
+
+// Create a church and its first admin (super admin only)
 router.post(
   '/register',
+  authorize('SUPER_ADMIN'),
   [
     body('name').notEmpty().trim(),
     body('adminEmail').isEmail(),
@@ -21,9 +25,6 @@ router.post(
   ],
   churchController.create
 );
-
-// All routes below require authentication
-router.use(authenticate);
 
 // Current church settings (any authenticated user can view their church)
 router.get('/settings', churchController.getCurrentSettings);

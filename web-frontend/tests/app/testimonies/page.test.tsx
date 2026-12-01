@@ -42,7 +42,7 @@ describe('testimonies page', () => {
     expect(screen.getByText('Healing')).toBeInTheDocument();
     expect(screen.getByText('Answered Prayer')).toBeInTheDocument();
     expect(screen.getByText('Draft - Not published')).toBeInTheDocument();
-    expect(apiMock.get).toHaveBeenCalledWith('/testimonies?limit=50&sortBy=createdAt&sortOrder=desc');
+    expect(apiMock.get).toHaveBeenCalledWith('/testimonies?page=1&limit=20&sortBy=createdAt&sortOrder=desc');
   });
 
   it('shows the empty state', async () => {

@@ -1,7 +1,7 @@
 /**
  * Pure functions: no database or HTTP involved.
  */
-import { generateSlug, paginatedResponse, parseQueryParams, successResponse, errorResponse } from '../../src/utils/helpers';
+import { generateSlug, paginatedResponse, parseQueryParams, successResponse, errorResponse, MAX_PAGE_LIMIT } from '../../src/utils/helpers';
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../src/utils/errors';
 import { appendToken, DEFAULT_MOBILE_REDIRECT, isAllowedMobileRedirect, resolveMobileRedirect } from '../../src/utils/oauth';
 
@@ -32,7 +32,31 @@ describe('parseQueryParams', () => {
     expect(parseQueryParams({ page: 'abc' }).page).toBe(1);
   });
 
-  it.todo('CLARIFY: limit has no maximum (e.g. ?limit=100000 is accepted)');
+  it('caps limit at MAX_PAGE_LIMIT (200)', () => {
+    expect(MAX_PAGE_LIMIT).toBe(200);
+    expect(parseQueryParams({ limit: '100000' }).limit).toBe(200);
+    expect(parseQueryParams({ limit: '200' }).limit).toBe(200);
+    expect(parseQueryParams({ limit: '199' }).limit).toBe(199);
+  });
+
+  it('falls back to defaults for zero or negative page/limit', () => {
+    expect(parseQueryParams({ page: '0', limit: '-5' })).toMatchObject({ page: 1, limit: 10 });
+  });
+
+  it('uses the given defaults when the query leaves things out', () => {
+    expect(parseQueryParams({}, ['createdAt'], { limit: 50, sortBy: 'createdAt', sortOrder: 'desc' })).toEqual({
+      page: 1,
+      limit: 50,
+      sortBy: 'createdAt',
+      sortOrder: 'desc',
+    });
+  });
+
+  it('rejects a sort field outside the allowlist', () => {
+    expect(() => parseQueryParams({ sortBy: 'password' }, ['createdAt'])).toThrow(
+      expect.objectContaining({ statusCode: 400 })
+    );
+  });
   // [#16] The API behaviour for unknown sort fields is tested in tests/api/list-sorting.test.ts.
 });
 

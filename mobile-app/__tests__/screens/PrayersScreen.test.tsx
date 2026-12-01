@@ -35,7 +35,7 @@ async function renderAs(role = 'MEMBER') {
 describe('PrayersScreen', () => {
   it('lists prayer requests from the paginated response', async () => {
     await renderAs();
-    expect(api.get).toHaveBeenCalledWith('/prayers?limit=50');
+    expect(api.get).toHaveBeenCalledWith('/prayers?limit=20&page=1');
     expect(screen.getByText('Surgery on Friday')).toBeTruthy();
     expect(screen.getByText('HEALING')).toBeTruthy();
     expect(screen.getByText('4')).toBeTruthy();

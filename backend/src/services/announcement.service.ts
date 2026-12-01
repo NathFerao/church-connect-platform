@@ -2,7 +2,18 @@ import { Announcement } from '@prisma/client';
 import { AnnouncementRepository } from '../repositories/announcement.repository';
 import { NotFoundError, ForbiddenError } from '../utils/errors';
 import { PaginationParams, PaginatedResponse } from '../types';
-import { paginatedResponse } from '../utils/helpers';
+import { paginatedResponse, pickFields } from '../utils/helpers';
+
+/** Content fields that may be set; author and church are fixed by the server. */
+const EDITABLE_FIELDS = [
+  'title',
+  'content',
+  'priority',
+  'imageUrl',
+  'isPublished',
+  'publishAt',
+  'expiresAt',
+] as const;
 
 export class AnnouncementService {
   private announcementRepository: AnnouncementRepository;
@@ -60,7 +71,7 @@ export class AnnouncementService {
     churchId: string
   ): Promise<Announcement> {
     return this.announcementRepository.create({
-      ...data,
+      ...pickFields(data, EDITABLE_FIELDS),
       authorId,
       churchId,
     });
@@ -85,7 +96,7 @@ export class AnnouncementService {
       throw new ForbiddenError('You do not have permission to edit this announcement');
     }
 
-    return this.announcementRepository.update(id, data);
+    return this.announcementRepository.update(id, pickFields(data, EDITABLE_FIELDS));
   }
 
   async deleteAnnouncement(

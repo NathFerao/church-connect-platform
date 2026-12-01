@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import AppShell from '@/components/layout/AppShell';
+import LoadMore from '@/components/list/LoadMore';
+import { usePaginatedList } from '@/lib/hooks/usePaginatedList';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useThemeStore } from '@/lib/stores/theme.store';
 import api from '@/lib/api';
@@ -15,7 +17,9 @@ interface Testimony {
   category: string;
   isPublished: boolean;
   isFeatured: boolean;
+  authorId?: string;
   author: {
+    id?: string;
     firstName: string;
     lastName: string;
   };
@@ -45,8 +49,11 @@ const CATEGORY_COLORS: Record<string, string> = {
 export default function TestimoniesPage() {
   const { primary } = useThemeStore();
   const user = useAuthStore((s) => s.user);
-  const [items, setItems] = useState<Testimony[]>([]);
-  const [loading, setLoading] = useState(true);
+  const list = usePaginatedList<Testimony>('/testimonies', {
+    params: { sortBy: 'createdAt', sortOrder: 'desc' },
+    errorMessage: 'Failed to load testimonies',
+  });
+  const { items, setItems, loading } = list;
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({
     title: '',
@@ -55,21 +62,6 @@ export default function TestimoniesPage() {
     isPublished: true,
   });
 
-  const fetchTestimonies = async () => {
-    try {
-      const { data } = await api.get('/testimonies?limit=50&sortBy=createdAt&sortOrder=desc');
-      setItems(data.data?.data || []);
-    } catch {
-      toast.error('Failed to load testimonies');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchTestimonies();
-  }, []);
-
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -77,9 +69,22 @@ export default function TestimoniesPage() {
       toast.success('Testimony shared!');
       setShowForm(false);
       setForm({ title: '', content: '', category: 'OTHER', isPublished: true });
-      fetchTestimonies();
+      list.reload();
     } catch (err: any) {
       toast.error(err?.response?.data?.error || 'Failed to create testimony');
+    }
+  };
+
+  const isOwn = (t: Testimony) => !!user?.id && (t.authorId ?? t.author?.id) === user.id;
+
+  const handlePublish = async (id: string) => {
+    try {
+      await api.put(`/testimonies/${id}`, { isPublished: true });
+      toast.success('Testimony published');
+      setItems((list) => list.map((t) => (t.id === id ? { ...t, isPublished: true } : t)));
+    } catch (err) {
+      const message = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      toast.error(message || 'Failed to publish testimony');
     }
   };
 
@@ -204,14 +209,34 @@ export default function TestimoniesPage() {
               </p>
 
               {!testimony.isPublished && (
-                <div className="mt-3 text-xs px-2 py-1 rounded bg-yellow-100 dark:bg-yellow-950 text-yellow-700 dark:text-yellow-400 inline-block">
-                  Draft - Not published
+                <div className="mt-3 flex items-center gap-3">
+                  <div className="text-xs px-2 py-1 rounded bg-yellow-100 dark:bg-yellow-950 text-yellow-700 dark:text-yellow-400 inline-block">
+                    Draft - Not published
+                  </div>
+                  {isOwn(testimony) && (
+                    <button
+                      onClick={() => handlePublish(testimony.id)}
+                      className="text-xs px-3 py-1 rounded-lg text-white font-medium"
+                      style={{ backgroundColor: primary }}
+                    >
+                      Publish
+                    </button>
+                  )}
                 </div>
               )}
             </div>
           ))
         )}
       </div>
+      {!loading && (
+        <LoadMore
+          shown={items.length}
+          total={list.total}
+          hasMore={list.hasMore}
+          loadingMore={list.loadingMore}
+          onLoadMore={list.loadMore}
+        />
+      )}
     </AppShell>
   );
 }

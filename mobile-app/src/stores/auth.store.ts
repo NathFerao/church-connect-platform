@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
-import api from '../services/api';
+import api, { setUnauthorizedHandler } from '../services/api';
 
 export interface User {
   id: string;
@@ -30,6 +30,7 @@ interface AuthState {
   setAuth: (user: User, church: Church | null, token: string) => Promise<void>;
   updateUser: (user: User) => Promise<void>;
   logout: () => Promise<void>;
+  clearAuth: () => Promise<void>;
   loadToken: () => Promise<void>;
 }
 
@@ -61,11 +62,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       await api.post('/auth/logout').catch(() => {});
     } finally {
-      await SecureStore.deleteItemAsync(KEYS.TOKEN);
-      await SecureStore.deleteItemAsync(KEYS.USER);
-      await SecureStore.deleteItemAsync(KEYS.CHURCH);
-      set({ user: null, church: null, token: null, isLoading: false });
+      await get().clearAuth();
     }
+  },
+
+  // Local-only logout (no API call), used when the server rejects the token with a 401.
+  clearAuth: async () => {
+    await SecureStore.deleteItemAsync(KEYS.TOKEN);
+    await SecureStore.deleteItemAsync(KEYS.USER);
+    await SecureStore.deleteItemAsync(KEYS.CHURCH);
+    set({ user: null, church: null, token: null, isLoading: false });
   },
 
   loadToken: async () => {
@@ -104,11 +110,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         await SecureStore.setItemAsync(KEYS.USER, JSON.stringify(freshUser));
         await SecureStore.setItemAsync(KEYS.CHURCH, JSON.stringify(freshChurch));
         set({ user: freshUser, church: freshChurch });
-      } catch {
-        // Background refresh failed (e.g. offline) — cached data is still usable
+      } catch (error: any) {
+        if (error?.response?.status === 401) {
+          // Token rejected by the server: end up fully logged out
+          await get().clearAuth();
+        }
+        // Otherwise the refresh failed (e.g. offline) and cached data is still usable
       }
     } catch {
       set({ token: null, user: null, church: null, isLoading: false });
     }
   },
 }));
+
+// Any 401 from the API fully logs the user out (store and all SecureStore keys).
+// The guard keeps tests that mock the api client without this export working.
+if (typeof setUnauthorizedHandler === 'function') {
+  setUnauthorizedHandler(() => useAuthStore.getState().clearAuth());
+}

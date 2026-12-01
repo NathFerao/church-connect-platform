@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { User } from '@prisma/client';
 import { UserRepository } from '../repositories/user.repository';
 import { config } from '../config/constants';
-import redis from '../config/redis';
+import { hashToken, isTokenRevoked } from '../utils/tokens';
 import { UnauthorizedError, ConflictError, BadRequestError } from '../utils/errors';
 import { JwtPayload } from '../types';
 import crypto from 'crypto';
@@ -22,7 +22,6 @@ export class AuthService {
     password: string;
     firstName: string;
     lastName: string;
-    churchId?: string;
   }): Promise<{ user: Partial<User>; token: string }> {
     const existingUser = await this.userRepository.findByEmail(data.email);
     if (existingUser) {
@@ -36,7 +35,8 @@ export class AuthService {
       password: hashedPassword,
       firstName: data.firstName,
       lastName: data.lastName,
-      churchId: data.churchId || null,
+      // New users always start without a church; an admin assigns them.
+      churchId: null,
       role: 'MEMBER',
       isActive: true,
       emailVerified: false,
@@ -96,21 +96,27 @@ export class AuthService {
   }
 
   async logout(token: string): Promise<void> {
-    // If Redis is available, blacklist the token so it can't be reused.
-    // If Redis is not configured, we skip blacklisting — the token will
-    // simply expire naturally via its JWT expiry.
-    if (redis) {
-      await redis.setex(`blacklist:${token}`, 7 * 24 * 60 * 60, '1');
-    }
+    // Record the token as revoked until it would have expired anyway.
+    // Stored in the database so logout works without Redis.
+    const decoded = jwt.decode(token) as { exp?: number } | null;
+    const expiresAt = decoded?.exp
+      ? new Date(decoded.exp * 1000)
+      : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const tokenHash = hashToken(token);
+
+    await prisma.revokedToken.upsert({
+      where: { tokenHash },
+      create: { tokenHash, expiresAt },
+      update: {},
+    });
+
+    // Housekeeping: drop entries for tokens that have expired by now.
+    await prisma.revokedToken.deleteMany({ where: { expiresAt: { lt: new Date() } } });
   }
 
   async verifyToken(token: string): Promise<JwtPayload> {
-    // Only check blacklist if Redis is available
-    if (redis) {
-      const isBlacklisted = await redis.get(`blacklist:${token}`);
-      if (isBlacklisted) {
-        throw new UnauthorizedError('Token has been invalidated');
-      }
+    if (await isTokenRevoked(token)) {
+      throw new UnauthorizedError('Token has been invalidated');
     }
 
     try {

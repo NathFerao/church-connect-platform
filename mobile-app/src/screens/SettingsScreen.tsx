@@ -60,7 +60,8 @@ export default function SettingsScreen({ navigation }: Props) {
     try {
       const { data } = await api.put('/users/profile', {
         firstName: firstName.trim(), lastName: lastName.trim(),
-        phone: phone.trim() || undefined, bio: bio.trim() || undefined,
+        // null (not undefined, which axios drops) so emptying a field clears it on the server
+        phone: phone.trim() || null, bio: bio.trim() || null,
       });
       await updateUser(data.data?.user ?? data.data);
       Alert.alert('Saved', 'Your profile has been updated');

@@ -137,7 +137,9 @@ export class ChurchService {
         }
       });
 
-      return { church, admin };
+      // Never send the password hash back to the client
+      const { password: _password, ...adminWithoutPassword } = admin;
+      return { church, admin: adminWithoutPassword };
     });
 
     return result;

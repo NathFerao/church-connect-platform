@@ -4,6 +4,7 @@ import { config } from '../config/constants';
 import prisma from '../config/database';
 import { UnauthorizedError, ForbiddenError } from '../utils/errors';
 import { JwtPayload } from '../types';
+import { isTokenRevoked } from '../utils/tokens';
 
 export const authenticate = async (
   req: Request,
@@ -15,6 +16,10 @@ export const authenticate = async (
 
     if (!token) {
       throw new UnauthorizedError('No token provided');
+    }
+
+    if (await isTokenRevoked(token)) {
+      throw new UnauthorizedError('Token has been invalidated');
     }
 
     const decoded = jwt.verify(token, config.jwt.secret as jwt.Secret) as JwtPayload;

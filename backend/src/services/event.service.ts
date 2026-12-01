@@ -1,10 +1,35 @@
 import { Event } from '@prisma/client';
 import { EventRepository } from '../repositories/event.repository';
-import { NotFoundError, ForbiddenError, ConflictError } from '../utils/errors';
+import { NotFoundError, ForbiddenError, ConflictError, BadRequestError } from '../utils/errors';
 import { PaginationParams, PaginatedResponse } from '../types';
-import { paginatedResponse } from '../utils/helpers';
+import { paginatedResponse, pickFields } from '../utils/helpers';
 import prisma from '../config/database';
 import { randomUUID } from 'crypto';
+
+/** Fields a client may set; church and series ids are fixed by the server. */
+const EDITABLE_FIELDS = [
+  'title',
+  'description',
+  'type',
+  'location',
+  'imageUrl',
+  'startTime',
+  'endTime',
+  'isAllDay',
+  'isPublic',
+  'maxCapacity',
+] as const;
+
+function assertEndsAfterStart(start: Date | string, end: Date | string): void {
+  const startMs = new Date(start).getTime();
+  const endMs = new Date(end).getTime();
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
+    throw new BadRequestError('startTime and endTime must be valid dates');
+  }
+  if (endMs < startMs) {
+    throw new BadRequestError('An event cannot end before it starts');
+  }
+}
 
 function pad(n: number) { return String(n).padStart(2, '0'); }
 function toDateKey(d: Date): string {
@@ -43,19 +68,14 @@ export class EventService {
     params: PaginationParams,
     userId?: string
   ): Promise<PaginatedResponse<Event>> {
-    const events = await this.eventRepository.findByChurch(churchId, params);
+    const rows = await this.eventRepository.findByChurch(churchId, params, userId);
     const total = await this.eventRepository.count({ churchId });
 
-    let eventsWithRegistration = events;
-    if (userId) {
-      eventsWithRegistration = await Promise.all(
-        events.map(async (event) => {
-          const isRegistered = await this.eventRepository.isUserRegistered(event.id, userId);
-          return { ...event, isRegistered };
-        })
-      );
-    }
-    return paginatedResponse(eventsWithRegistration, params, total);
+    // The repository loads only this user's registration, so one query covers the page
+    const events = rows.map(({ registrations, ...event }) =>
+      userId ? { ...event, isRegistered: registrations.length > 0 } : event
+    );
+    return paginatedResponse(events as Event[], params, total);
   }
 
   async getUpcomingEvents(churchId: string): Promise<Event[]> {
@@ -73,9 +93,11 @@ export class EventService {
     data: CreateEventData,
     churchId: string
   ): Promise<{ event: Event; seriesCount: number }> {
-    const { recurrence, ...eventData } = data;
+    const { recurrence } = data;
+    const eventData = pickFields(data, EDITABLE_FIELDS) as Omit<CreateEventData, 'recurrence'>;
     const startTime = new Date(eventData.startTime);
     const endTime = new Date(eventData.endTime);
+    assertEndsAfterStart(startTime, endTime);
     const duration = endTime.getTime() - startTime.getTime();
 
     if (!recurrence) {
@@ -140,8 +162,16 @@ export class EventService {
   }
 
   async updateEvent(id: string, data: Partial<Event>, churchId: string): Promise<Event> {
-    await this.getEventById(id, churchId);
-    return this.eventRepository.update(id, data);
+    const existing = await this.getEventById(id, churchId);
+    const updates = pickFields(data, EDITABLE_FIELDS);
+
+    // Check the times the event will have after the update
+    assertEndsAfterStart(
+      updates.startTime ?? existing.startTime,
+      updates.endTime ?? existing.endTime
+    );
+
+    return this.eventRepository.update(id, updates);
   }
 
   async deleteEvent(id: string, churchId: string): Promise<void> {
@@ -169,6 +199,7 @@ export class EventService {
 
   async unregisterFromEvent(eventId: string, userId: string, churchId: string): Promise<void> {
     await this.getEventById(eventId, churchId);
-    await this.eventRepository.unregisterUser(eventId, userId);
+    const removed = await this.eventRepository.unregisterUser(eventId, userId);
+    if (!removed) throw new BadRequestError('You are not registered for this event');
   }
 }

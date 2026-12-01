@@ -92,11 +92,14 @@ Use a seeded account. See [backend/README.md → seed](../backend/README.md#load
 App.tsx                      # React Query + theme providers + navigator
 src/
 ├── navigation/AppNavigator.tsx   # Picks: Auth screens / "Unassigned" / main tabs
+├── navigation/linking.ts    # Deep links: reset-password?token=… → ResetPassword (skips the OAuth callback)
 ├── screens/                 # One file per screen (Login, Dashboard, Events, Prayers, ...)
-├── services/api.ts          # axios instance: API address, adds login token, clears it on 401
+├── services/api.ts          # axios instance: API address (API_BASE_URL, API_ORIGIN), adds login token, clears it on 401
 ├── stores/                  # Zustand: auth (SecureStore: auth_token, auth_user, auth_church), theme (dark mode in AsyncStorage)
 ├── providers/ThemeProvider.tsx   # React Native Paper theme from the church's colours
-├── hooks/                   # useChurchTheme, useAppTheme
+├── hooks/                   # useChurchTheme, useAppTheme, usePaginatedList (20 per page, infinite scroll), useDebouncedValue
+├── components/              # Small shared UI (ListFooterSpinner)
+├── utils/assetUrl.ts        # Turns API upload paths (/uploads/...) into full URLs for <Image>
 └── theme/colors.ts          # getColors(isDark): light/dark colour palette
 ```
 
@@ -176,6 +179,38 @@ Installed apps on the matching channel download the update the next time they st
 
 `runtimeVersion` uses the `appVersion` policy, so an update only reaches builds with the same `version` in `app.json`.
 
+### Password-reset links open the app (Android App Links)
+
+The reset email links to `https://church-connect-platform.vercel.app/reset-password?token=…`. On Android, once this is set up, tapping that link opens the app's reset screen if the app is installed, and opens the website otherwise. Nobody is asked which one they want. Without the setup, everything still works: the link just opens the website.
+
+What's already in the code:
+- `app.json` → `android.intentFilters` tells Android the app handles `https://church-connect-platform.vercel.app/reset-password…` links (`autoVerify: true`).
+- The app's navigation `linking` config (`src/navigation/linking.ts`) routes those links (and `churchconnect://reset-password?token=…`) to the Reset Password screen. It ignores them while someone is signed in (they stay on their current screen; sign out and tap the link again), and it never handles the Google sign-in callback `churchconnect://auth/callback`.
+- The website serves `/.well-known/assetlinks.json`, the file Android checks to confirm the site trusts the app. It's built from two Vercel env vars, so there's no code to edit.
+
+**One-time setup:**
+
+1. **Get the app's signing fingerprint.** Run `npx eas-cli credentials`, then choose **Android** → a build profile (for example `preview`) → **Keystore**. Copy the **SHA256 Fingerprint** (it looks like `AB:CD:…`, 32 pairs). EAS normally uses one keystore for all profiles, so this one value covers your APKs.
+   - If you later publish to Google Play with Play App Signing, also copy the **App signing key** SHA-256 from Play Console → *Test and release → App integrity*. Play re-signs the app with that key.
+   - For a local `npx expo run:android` debug build, the fingerprint comes from `cd android && ./gradlew signingReport` (debug variant). Add it only if you want links to open debug builds.
+2. **Set the env vars on Vercel** (Project → Settings → Environment Variables), then **redeploy**:
+
+   | Variable | Value |
+   |---|---|
+   | `ANDROID_CERT_SHA256` | The fingerprint(s) from step 1, comma-separated |
+   | `ANDROID_APP_PACKAGE` | `com.yourcompany.churchconnect` (the `android.package` in `app.json`; this is also the default) |
+
+3. **Check the file.** Open `https://church-connect-platform.vercel.app/.well-known/assetlinks.json`. It should show your package name and fingerprint. `[]` means `ANDROID_CERT_SHA256` is missing or isn't a valid fingerprint.
+4. **Check `FRONTEND_URL` on Render** is exactly `https://church-connect-platform.vercel.app`. The backend builds the email link from it, and the link's host must match the one in `app.json`.
+5. **Rebuild the APK** (`npx eas-cli build --profile preview --platform android`) and install it. Intent filters are native config, so an OTA update isn't enough. Android verifies the link when the app is installed, so if you set up the env vars after installing, reinstall the app.
+6. **Test it.** On the phone, run `adb shell pm get-app-links com.yourcompany.churchconnect`; the domain should say `verified`. Then send yourself a reset email from the app and tap the link.
+
+**If you change the website's domain**, update the host in `app.json` (`android.intentFilters`) and in the `linking` prefixes in `src/navigation/linking.ts`, set the env vars on the new Vercel project, update `FRONTEND_URL`, and rebuild.
+
+**If you change `android.package`**, set `ANDROID_APP_PACKAGE` to match, get the new fingerprint (a new package means new credentials) and rebuild.
+
+**iPhone:** not set up. Universal Links need a paid Apple Developer account and an `apple-app-site-association` file. Until then, reset links on iPhone open the website, which works fine.
+
 ---
 
 ## 7. Troubleshooting
@@ -188,6 +223,7 @@ Installed apps on the matching channel download the update the next time they st
 | Changed `.env` but nothing changed | Restart with `npx expo start -c` |
 | `eas update` published but the app doesn't change | The build has no channel, or a different `version` / runtime. See section 6 |
 | Release APK can't connect | The production URL in `api.ts` is wrong, or the Render API is asleep (first request ~50 s) |
+| Reset-password link opens the browser instead of the app | `assetlinks.json` is empty or has the wrong fingerprint, `FRONTEND_URL` doesn't match the host in `app.json`, or the app was installed before the file was right (reinstall). See "Password-reset links open the app" in section 6 |
 
 ---
 

@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { PrayerService } from '../services/prayer.service';
-import { successResponse, parseQueryParams } from '../utils/helpers';
+import { successResponse, parseQueryParams, SORTABLE_FIELDS } from '../utils/helpers';
 import { getParam } from '../utils/params';
 
 export class PrayerController {
@@ -12,7 +12,7 @@ export class PrayerController {
 
   getAll = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const params = parseQueryParams(req.query);
+      const params = parseQueryParams(req.query, SORTABLE_FIELDS.prayer);
       const result = await this.prayerService.getPrayerRequests(
         req.churchId!,
         req.user!.id,
