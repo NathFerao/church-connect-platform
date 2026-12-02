@@ -11,15 +11,7 @@ import api from '../services/api';
 import { assetUrl } from '../utils/assetUrl';
 import { useAuthStore } from '../stores/auth.store';
 import { useAppTheme } from '../hooks/useAppTheme';
-
-// ─── Preset colour swatches ───────────────────────────────────────────────────
-
-const PRESET_COLORS = [
-  '#4F46E5', '#7C3AED', '#2563EB', '#0891B2',
-  '#059669', '#D97706', '#DC2626', '#DB2777',
-  '#9333EA', '#1D4ED8', '#047857', '#B91C1C',
-  '#374151', '#111827', '#0F172A', '#1E293B',
-];
+import ColorPickerRow, { HEX_COLOR } from '../components/ColorPickerRow';
 
 type Props = NativeStackScreenProps<MoreStackParamList, 'ChurchSettings'>;
 
@@ -27,38 +19,6 @@ interface ChurchForm {
   name: string; description: string; email: string; phone: string;
   address: string; city: string; state: string; country: string;
   zipCode: string; primaryColor: string; secondaryColor: string;
-}
-
-function ColorPickerRow({
-  label, value, onChange, c,
-}: {
-  label: string;
-  value: string;
-  onChange: (hex: string) => void;
-  c: ReturnType<typeof import('../theme/colors').getColors>;
-}) {
-  return (
-    <View style={styles.colorSection}>
-      <View style={styles.colorLabelRow}>
-        <Text variant="labelMedium" style={{ color: c.textSecondary }}>{label}</Text>
-        <View style={[styles.colorPreview, { backgroundColor: value }]} />
-      </View>
-      <View style={styles.swatchGrid}>
-        {PRESET_COLORS.map((hex) => (
-          <TouchableOpacity key={hex}
-            style={[styles.swatch, { backgroundColor: hex }, value === hex && styles.swatchSelected]}
-            onPress={() => onChange(hex)} />
-        ))}
-      </View>
-      <TextInput
-        label="Custom hex (e.g. #4F46E5)"
-        value={value}
-        onChangeText={(v) => onChange(v.startsWith('#') ? v : `#${v}`)}
-        mode="outlined" style={styles.hexInput}
-        autoCapitalize="none" maxLength={7}
-      />
-    </View>
-  );
 }
 
 export default function ChurchSettingsScreen({ navigation }: Props) {
@@ -151,8 +111,7 @@ export default function ChurchSettingsScreen({ navigation }: Props) {
 
   const handleSave = async () => {
     if (!form.name.trim()) { Alert.alert('Error', 'Church name is required'); return; }
-    const hexRegex = /^#[0-9A-Fa-f]{6}$/;
-    if (!hexRegex.test(form.primaryColor) || !hexRegex.test(form.secondaryColor)) {
+    if (!HEX_COLOR.test(form.primaryColor) || !HEX_COLOR.test(form.secondaryColor)) {
       Alert.alert('Error', 'Colours must be valid hex codes (e.g. #4F46E5)'); return;
     }
 
@@ -293,13 +252,6 @@ const styles = StyleSheet.create({
   logoInfo: { flex: 1 },
   brandingNote: { marginBottom: 12 },
   divider: { marginVertical: 16 },
-  colorSection: { marginBottom: 8 },
-  colorLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  colorPreview: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: '#E5E7EB' },
-  swatchGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
-  swatch: { width: 36, height: 36, borderRadius: 8 },
-  swatchSelected: { borderWidth: 3, borderColor: 'white', elevation: 4, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 4 },
-  hexInput: { marginBottom: 4 },
   previewRow: { flexDirection: 'row', gap: 12, marginTop: 16 },
   previewSwatch: { flex: 1, height: 56, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   previewLabel: { color: 'white', fontWeight: '700', fontSize: 13 },

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView, RefreshControl, Image } from 'react-native';
+import { View, StyleSheet, ScrollView, RefreshControl, Image, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card, Text, Avatar } from 'react-native-paper';
 import { useAuthStore } from '../stores/auth.store';
@@ -12,7 +12,14 @@ interface Stats {
   prayers: number;
   events: number;
   testimonies: number;
+  members: number;
 }
+
+interface LatestAnnouncement { id: string; title: string; content: string }
+
+/** pagination.total from a settled list request, or 0 if it failed. */
+const totalOf = (r: PromiseSettledResult<any>): number =>
+  r.status === 'fulfilled' ? r.value.data.data?.pagination?.total ?? 0 : 0;
 
 const ROLE_LABELS: Record<string, string> = {
   SUPER_ADMIN: 'Super Admin', CHURCH_ADMIN: 'Church Admin',
@@ -24,28 +31,37 @@ const ROLE_COLORS: Record<string, string> = {
   PASTOR: '#2563EB', LEADER: '#059669', MEMBER: '#6B7280',
 };
 
-export default function DashboardScreen() {
+// Passed by the tab navigator; the latest-announcement link switches to the Announcements tab
+type Props = { navigation?: { navigate: (screen: string) => void } };
+
+export default function DashboardScreen({ navigation }: Props) {
   const { user, church } = useAuthStore();
   const { isDark, c, primary } = useAppTheme();
 
-  const [stats, setStats] = useState<Stats>({ announcements: 0, prayers: 0, events: 0, testimonies: 0 });
+  const [stats, setStats] = useState<Stats>({ announcements: 0, prayers: 0, events: 0, testimonies: 0, members: 0 });
+  const [latestAnnouncement, setLatestAnnouncement] = useState<LatestAnnouncement | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchStats = async () => {
-    try {
-      const [annRes, prayRes, evtRes, testRes] = await Promise.all([
-        api.get('/announcements?limit=1'),
-        api.get('/prayers?limit=1'),
-        api.get('/events?limit=1'),
-        api.get('/testimonies?limit=1'),
-      ]);
-      setStats({
-        announcements: annRes.data.data?.pagination?.total ?? 0,
-        prayers: prayRes.data.data?.pagination?.total ?? 0,
-        events: evtRes.data.data?.pagination?.total ?? 0,
-        testimonies: testRes.data.data?.pagination?.total ?? 0,
-      });
-    } catch { /* silent */ }
+    // Settled one by one, so a failing endpoint only zeroes its own stat.
+    // Lists default to newest first, so the announcement page also gives the latest one.
+    const [annRes, prayRes, evtRes, testRes, membersRes] = await Promise.allSettled([
+      api.get('/announcements?limit=1'),
+      api.get('/prayers?limit=1'),
+      api.get('/events?limit=1'),
+      api.get('/testimonies?limit=1'),
+      api.get('/users/church-members?limit=1'),
+    ]);
+    setStats({
+      announcements: totalOf(annRes),
+      prayers: totalOf(prayRes),
+      events: totalOf(evtRes),
+      testimonies: totalOf(testRes),
+      members: totalOf(membersRes),
+    });
+    setLatestAnnouncement(annRes.status === 'fulfilled' ? annRes.value.data.data?.data?.[0] ?? null : null);
+    setLoaded(true);
   };
 
   useEffect(() => { fetchStats(); }, []);
@@ -64,6 +80,7 @@ export default function DashboardScreen() {
     { label: 'Prayer Requests', value: stats.prayers, icon: '🙏', color: '#8B5CF6' },
     { label: 'Events', value: stats.events, icon: '📅', color: '#059669' },
     { label: 'Testimonies', value: stats.testimonies, icon: '📖', color: '#F59E0B' },
+    { label: 'Members', value: stats.members, icon: '👥', color: '#D97706' },
   ];
 
   return (
@@ -118,6 +135,34 @@ export default function DashboardScreen() {
           ))}
         </View>
 
+        {/* Latest announcement */}
+        <Card style={[styles.latestCard, { backgroundColor: c.surface }]}>
+          <Card.Content>
+            <Text variant="labelMedium" style={[styles.latestLabel, { color: c.textSecondary }]}>
+              LATEST ANNOUNCEMENT
+            </Text>
+            {!loaded ? (
+              <Text variant="bodySmall" style={{ color: c.textSecondary }}>Loading…</Text>
+            ) : latestAnnouncement ? (
+              <>
+                <Text variant="titleSmall" style={[styles.latestTitle, { color: c.text }]}>
+                  {latestAnnouncement.title}
+                </Text>
+                <Text variant="bodySmall" style={{ color: c.textSecondary }} numberOfLines={2}>
+                  {latestAnnouncement.content}
+                </Text>
+                <TouchableOpacity onPress={() => navigation?.navigate('Announcements')} accessibilityRole="link">
+                  <Text variant="bodySmall" style={[styles.latestLink, { color: primary }]}>
+                    View all announcements →
+                  </Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <Text variant="bodySmall" style={{ color: c.textSecondary }}>No announcements yet.</Text>
+            )}
+          </Card.Content>
+        </Card>
+
         {/* Church card — logo + branding colours */}
         {church && (
           <Card style={[styles.churchCard, { backgroundColor: c.surface }]}>
@@ -170,6 +215,10 @@ const styles = StyleSheet.create({
   statIcon: { fontSize: 24, marginBottom: 4 },
   statValue: { fontWeight: 'bold' },
   statLabel: { marginTop: 2, textAlign: 'center' },
+  latestCard: { borderRadius: 12, marginBottom: 20 },
+  latestLabel: { fontWeight: '600', letterSpacing: 0.5, marginBottom: 8 },
+  latestTitle: { fontWeight: 'bold', marginBottom: 4 },
+  latestLink: { marginTop: 8, fontWeight: '600' },
   churchCard: { borderRadius: 12 },
   churchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   churchLogo: { width: 44, height: 44, borderRadius: 8 },

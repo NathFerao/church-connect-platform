@@ -3,17 +3,10 @@ import prisma from '../config/database';
 import { BaseRepository } from './base.repository';
 import { PaginationParams } from '../types';
 
-/**
- * Announcements a viewer may see. Staff see everything; everyone else sees
- * only published ones whose publishAt has passed and that haven't expired.
- * The list and its count must use the same filter so pagination adds up.
- */
-const visibleWhere = (churchId: string, includeUnpublished: boolean): Prisma.AnnouncementWhereInput => {
-  if (includeUnpublished) return { churchId };
-
+/** Published, live and unexpired: what a non-staff viewer may see. */
+const liveWhere = (): Prisma.AnnouncementWhereInput => {
   const now = new Date();
   return {
-    churchId,
     isPublished: true,
     AND: [
       { OR: [{ publishAt: { lte: now } }, { publishAt: null }] },
@@ -21,6 +14,28 @@ const visibleWhere = (churchId: string, includeUnpublished: boolean): Prisma.Ann
     ],
   };
 };
+
+export interface VisibilityOptions {
+  /** Staff of the church also see its drafts, scheduled and expired announcements. */
+  includeUnpublished?: boolean;
+  /** Only super admins see app-wide drafts; everyone else sees app-wide ones once live. */
+  includeGlobalDrafts?: boolean;
+}
+
+/**
+ * Announcements a viewer may see: their own church's (all of them for staff,
+ * otherwise only live ones) plus app-wide ones (churchId null). The list and
+ * its count must use the same filter so pagination adds up.
+ */
+const visibleWhere = (
+  churchId: string,
+  { includeUnpublished = false, includeGlobalDrafts = false }: VisibilityOptions
+): Prisma.AnnouncementWhereInput => ({
+  OR: [
+    includeUnpublished ? { churchId } : { churchId, ...liveWhere() },
+    includeGlobalDrafts ? { churchId: null } : { churchId: null, ...liveWhere() },
+  ],
+});
 
 export class AnnouncementRepository extends BaseRepository<Announcement> {
   constructor() {
@@ -30,12 +45,12 @@ export class AnnouncementRepository extends BaseRepository<Announcement> {
   async findByChurch(
     churchId: string,
     params?: PaginationParams,
-    includeUnpublished = false
+    visibility: VisibilityOptions = {}
   ): Promise<Announcement[]> {
     const { page = 1, limit = 10, sortBy = 'createdAt', sortOrder = 'desc' } = params || {};
 
     return prisma.announcement.findMany({
-      where: visibleWhere(churchId, includeUnpublished),
+      where: visibleWhere(churchId, visibility),
       skip: (page - 1) * limit,
       take: limit,
       orderBy: { [sortBy]: sortOrder as 'asc' | 'desc' },
@@ -48,7 +63,7 @@ export class AnnouncementRepository extends BaseRepository<Announcement> {
     });
   }
 
-  async countByChurch(churchId: string, includeUnpublished = false): Promise<number> {
-    return prisma.announcement.count({ where: visibleWhere(churchId, includeUnpublished) });
+  async countByChurch(churchId: string, visibility: VisibilityOptions = {}): Promise<number> {
+    return prisma.announcement.count({ where: visibleWhere(churchId, visibility) });
   }
 }

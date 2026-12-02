@@ -16,6 +16,8 @@ interface Announcement {
   id: string; title: string; content: string;
   priority: string; createdAt: string;
   author: { firstName: string; lastName: string };
+  /** null for an app-wide announcement (posted by a super admin to every church) */
+  churchId?: string | null;
 }
 
 type Priority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
@@ -29,12 +31,14 @@ const PRIORITY_OPTIONS: { label: string; value: Priority }[] = [
   { label: 'High', value: 'HIGH' }, { label: 'Urgent', value: 'URGENT' },
 ];
 
+// A SUPER_ADMIN's announcement is app-wide (the backend files it under no church)
 const CREATOR_ROLES = ['SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'LEADER'];
 
 export default function AnnouncementsScreen() {
   const { isDark, c, primary } = useAppTheme();
   const { user } = useAuthStore();
   const canCreate = CREATOR_ROLES.includes(user?.role ?? '');
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
 
   const list = usePaginatedList<Announcement>({ path: '/announcements' });
   const { items: announcements, loading, refreshing } = list;
@@ -84,6 +88,11 @@ export default function AnnouncementsScreen() {
                   {item.priority}
                 </Chip>
               </View>
+              {item.churchId === null && (
+                <Chip compact icon="earth" style={styles.appWideChip} textStyle={styles.appWideChipText}>
+                  All churches
+                </Chip>
+              )}
               <Text variant="bodyMedium" style={[styles.cardContent, { color: c.textSecondary }]}>{item.content}</Text>
               <Text variant="bodySmall" style={{ color: c.textSecondary, fontSize: 12 }}>
                 {item.author.firstName} {item.author.lastName} • {format(new Date(item.createdAt), 'MMM d, yyyy')}
@@ -102,6 +111,11 @@ export default function AnnouncementsScreen() {
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView showsVerticalScrollIndicator={false}>
               <Text variant="titleLarge" style={[styles.modalTitle, { color: c.text }]}>New Announcement</Text>
+              {isSuperAdmin && (
+                <Text variant="bodySmall" style={[styles.fieldLabel, { color: c.textSecondary }]}>
+                  This announcement goes to every church on the platform.
+                </Text>
+              )}
               <TextInput label="Title" value={title} onChangeText={setTitle} style={styles.input} mode="outlined" />
               <TextInput label="Content" value={content} onChangeText={setContent}
                 style={styles.input} mode="outlined" multiline numberOfLines={5} />
@@ -142,6 +156,8 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8, gap: 8 },
   cardTitle: { flex: 1, fontWeight: 'bold' },
   cardContent: { marginBottom: 8 },
+  appWideChip: { alignSelf: 'flex-start', marginBottom: 8 },
+  appWideChipText: { fontSize: 11 },
   empty: { textAlign: 'center', marginTop: 32 },
   fab: { position: 'absolute', bottom: 24, right: 24 },
   modal: { margin: 20, borderRadius: 16, padding: 24, maxHeight: '90%' },

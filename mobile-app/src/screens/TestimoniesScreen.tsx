@@ -4,7 +4,7 @@ import {
   KeyboardAvoidingView, Platform, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Card, Text, Chip, FAB, Portal, Modal, TextInput, Button, SegmentedButtons } from 'react-native-paper';
+import { Card, Text, Chip, FAB, Portal, Modal, TextInput, Button, SegmentedButtons, Icon } from 'react-native-paper';
 import { format } from 'date-fns';
 import api from '../services/api';
 import { useAppTheme } from '../hooks/useAppTheme';
@@ -14,7 +14,7 @@ import ListFooterSpinner from '../components/ListFooterSpinner';
 
 interface Testimony {
   id: string; title: string; content: string; category: string;
-  isApproved: boolean; isPublished?: boolean; createdAt: string;
+  isApproved: boolean; isPublished?: boolean; isFeatured?: boolean; createdAt: string;
   authorId?: string;
   author: { id?: string; firstName: string; lastName: string };
 }
@@ -90,6 +90,11 @@ export default function TestimoniesScreen() {
                 <Text variant="titleMedium" style={[styles.cardTitle, { color: c.text }]} numberOfLines={2}>
                   {item.title}
                 </Text>
+                {item.isFeatured && (
+                  <View accessibilityLabel="Featured" testID={`featured-${item.id}`} style={styles.featured}>
+                    <Icon source="star" size={18} color="#EAB308" />
+                  </View>
+                )}
                 <Chip compact textStyle={{ color: 'white', fontSize: 10 }}
                   style={{ backgroundColor: CATEGORY_COLORS[item.category as Category] ?? '#6B7280' }}>
                   {item.category}
@@ -157,6 +162,7 @@ const styles = StyleSheet.create({
   card: { marginBottom: 12 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8, gap: 8 },
   cardTitle: { flex: 1, fontWeight: 'bold' },
+  featured: { paddingTop: 2 },
   excerpt: { marginBottom: 8, lineHeight: 20 },
   draftRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, gap: 8 },
   empty: { textAlign: 'center', marginTop: 48 },

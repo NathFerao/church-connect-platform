@@ -73,9 +73,89 @@ describe('POST /announcements', () => {
     expect(res.status).toBe(400);
   });
 
-  it('[#8] a SUPER_ADMIN cannot create announcements (they are not part of a church)', async () => {
-    const res = await api().post(URL).set(bearer(w.superAdmin)).send({ title: 't', content: 'c' });
-    expect(res.status).toBe(403);
+  // [#8] revised: super admins post app-wide announcements (every church sees them).
+  // They still cannot create events (see events.test.ts).
+  it('[#8] a SUPER_ADMIN announcement is app-wide: it belongs to no church', async () => {
+    const res = await api()
+      .post(URL)
+      .set(bearer(w.superAdmin))
+      .send({ title: 't', content: 'c', isPublished: true, churchId: w.churchB.id });
+    expect(res.status).toBe(201);
+    expect(res.body.data.churchId).toBeNull();
+    expect(res.body.data.authorId).toBe(w.superAdmin.id);
+  });
+});
+
+describe('app-wide announcements', () => {
+  const createAppWide = (data: Record<string, unknown> = {}) =>
+    createAnnouncement(w.superAdmin, { churchId: null, ...data });
+
+  it('a published app-wide announcement is listed for members of every church', async () => {
+    await createAppWide({ title: 'platform-news' });
+    await createAnnouncement(w.adminA, { title: 'a-news' });
+    await createAnnouncement(w.adminB, { title: 'b-news' });
+
+    expect(await listTitles(w.memberA)).toEqual(['a-news', 'platform-news']);
+    expect(await listTitles(w.memberB)).toEqual(['b-news', 'platform-news']);
+  });
+
+  it('an app-wide draft is seen only by super admins, not by church staff', async () => {
+    await createAppWide({ title: 'global-draft', isPublished: false });
+    expect(await listTitles(w.adminB)).toEqual([]);
+    expect(await listTitles(w.pastorA)).toEqual([]);
+    expect(await listTitles(w.superAdmin)).toEqual(['global-draft']);
+  });
+
+  it('scheduled and expired app-wide announcements are hidden from church staff', async () => {
+    await createAppWide({ title: 'later', publishAt: new Date(Date.now() + 86400000) });
+    await createAppWide({ title: 'gone', expiresAt: new Date(Date.now() - 86400000) });
+    expect(await listTitles(w.adminA)).toEqual([]);
+  });
+
+  it('pagination.total includes the app-wide ones', async () => {
+    await createAppWide({ title: 'platform-news' });
+    await createAnnouncement(w.adminA, { title: 'a-news' });
+    const res = await api().get(`${URL}?limit=1`).set(bearer(w.memberA));
+    expect(res.body.data.pagination).toMatchObject({ total: 2, totalPages: 2 });
+  });
+
+  it('any church member can open a published one; a draft is 404 for them', async () => {
+    const live = await createAppWide();
+    const draft = await createAppWide({ isPublished: false });
+    expect((await api().get(`${URL}/${live.id}`).set(bearer(w.memberB))).status).toBe(200);
+    expect((await api().get(`${URL}/${draft.id}`).set(bearer(w.adminB))).status).toBe(404);
+    expect((await api().get(`${URL}/${draft.id}`).set(bearer(w.superAdmin))).status).toBe(200);
+  });
+
+  it.each(['adminA', 'pastorA', 'adminB', 'leaderA'] as const)('%s cannot edit or delete it', async (who) => {
+    const a = await createAppWide();
+    expect((await api().put(`${URL}/${a.id}`).set(bearer(w[who])).send({ title: 'x' })).status).toBe(403);
+    expect((await api().delete(`${URL}/${a.id}`).set(bearer(w[who]))).status).toBe(403);
+    expect(await prisma.announcement.findUnique({ where: { id: a.id } })).not.toBeNull();
+  });
+
+  it('a super admin can edit and delete it, and an edit cannot tie it to a church', async () => {
+    const a = await createAppWide();
+    const put = await api().put(`${URL}/${a.id}`).set(bearer(w.superAdmin)).send({ title: 'Edited', churchId: w.churchA.id });
+    expect(put.status).toBe(200);
+    expect(put.body.data).toMatchObject({ title: 'Edited', churchId: null });
+    expect((await api().delete(`${URL}/${a.id}`).set(bearer(w.superAdmin))).status).toBe(200);
+  });
+
+  it('survives deleting another church', async () => {
+    const a = await createAppWide();
+    const res = await api().delete(`/api/v1/churches/${w.churchB.id}`).set(bearer(w.superAdmin));
+    expect(res.status).toBe(200);
+    expect(await prisma.announcement.findUnique({ where: { id: a.id } })).not.toBeNull();
+  });
+
+  it('deleting the author’s church is refused with a clear 400 instead of a database error', async () => {
+    const a = await createAppWide();
+    const res = await api().delete(`/api/v1/churches/${w.churchA.id}`).set(bearer(w.superAdmin));
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/app-wide announcement/);
+    expect(await prisma.church.findUnique({ where: { id: w.churchA.id } })).not.toBeNull();
+    expect(await prisma.announcement.findUnique({ where: { id: a.id } })).not.toBeNull();
   });
 });
 

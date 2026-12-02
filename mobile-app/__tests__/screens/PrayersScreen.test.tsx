@@ -145,3 +145,31 @@ describe('PrayersScreen', () => {
     });
   });
 });
+
+describe('PrayersScreen: anonymous requests', () => {
+  it('sends isAnonymous: true when "Post anonymously" is switched on', async () => {
+    await renderAs();
+    api.post.mockResolvedValue(ok({ id: 'p2' }));
+
+    fireEvent.press(screen.getByTestId('fab'));
+    fireEvent.changeText(getInputByLabel('Title'), 'Private matter');
+    fireEvent.changeText(getInputByLabel('Description'), 'Details');
+    fireEvent(screen.getByTestId('anonymous-switch'), 'valueChange', true);
+    fireEvent.press(screen.getByText('Submit'));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/prayers', {
+        title: 'Private matter', description: 'Details', category: 'OTHER', isAnonymous: true,
+      })
+    );
+  });
+
+  it('starts switched off each time the form opens', async () => {
+    await renderAs();
+    fireEvent.press(screen.getByTestId('fab'));
+    fireEvent(screen.getByTestId('anonymous-switch'), 'valueChange', true);
+    fireEvent.press(screen.getByText('Cancel'));
+    fireEvent.press(screen.getByTestId('fab'));
+    expect(screen.getByTestId('anonymous-switch').props.value).toBe(false);
+  });
+});

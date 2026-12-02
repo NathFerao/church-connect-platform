@@ -15,6 +15,12 @@ const EDITABLE_FIELDS = [
   'expiresAt',
 ] as const;
 
+/** Roles that may edit or delete any announcement in their own church. */
+const CHURCH_MODERATOR_ROLES = ['CHURCH_ADMIN', 'PASTOR', 'SUPER_ADMIN'];
+
+/** An app-wide announcement belongs to no church and is shown to every church. */
+const isAppWide = (a: Pick<Announcement, 'churchId'>) => a.churchId === null;
+
 export class AnnouncementService {
   private announcementRepository: AnnouncementRepository;
 
@@ -28,26 +34,31 @@ export class AnnouncementService {
     userRole: string,
     params: PaginationParams
   ): Promise<PaginatedResponse<Announcement>> {
-    const includeUnpublished = ['CHURCH_ADMIN', 'PASTOR', 'SUPER_ADMIN'].includes(userRole);
+    const visibility = {
+      includeUnpublished: CHURCH_MODERATOR_ROLES.includes(userRole),
+      includeGlobalDrafts: userRole === 'SUPER_ADMIN',
+    };
 
-    const announcements = await this.announcementRepository.findByChurch(
-      churchId,
-      params,
-      includeUnpublished
-    );
-    const total = await this.announcementRepository.countByChurch(
-      churchId,
-      includeUnpublished
-    );
+    const announcements = await this.announcementRepository.findByChurch(churchId, params, visibility);
+    const total = await this.announcementRepository.countByChurch(churchId, visibility);
 
     return paginatedResponse(announcements, params, total);
   }
 
-  async getAnnouncementById(id: string, churchId: string): Promise<Announcement> {
+  async getAnnouncementById(id: string, churchId: string, userRole?: string): Promise<Announcement> {
     const announcement = await this.announcementRepository.findById(id);
 
     if (!announcement) {
       throw new NotFoundError('Announcement not found');
+    }
+
+    if (isAppWide(announcement)) {
+      // Every church may read an app-wide announcement once it is published;
+      // until then it is a super admin's draft.
+      if (!announcement.isPublished && userRole !== 'SUPER_ADMIN') {
+        throw new NotFoundError('Announcement not found');
+      }
+      return announcement;
     }
 
     if (announcement.churchId !== churchId) {
@@ -57,6 +68,10 @@ export class AnnouncementService {
     return announcement;
   }
 
+  /**
+   * Creates an announcement. A super admin's announcement is app-wide (shown
+   * to every church); anyone else's belongs to their own church.
+   */
   async createAnnouncement(
     data: {
       title: string;
@@ -68,13 +83,20 @@ export class AnnouncementService {
       expiresAt?: Date;
     },
     authorId: string,
-    churchId: string
+    churchId: string,
+    userRole?: string
   ): Promise<Announcement> {
     return this.announcementRepository.create({
       ...pickFields(data, EDITABLE_FIELDS),
       authorId,
-      churchId,
+      churchId: userRole === 'SUPER_ADMIN' ? null : churchId,
     });
+  }
+
+  /** App-wide announcements only a super admin may change; church ones follow author-or-moderator. */
+  private canModify(announcement: Announcement, userId: string, userRole: string): boolean {
+    if (isAppWide(announcement)) return userRole === 'SUPER_ADMIN';
+    return announcement.authorId === userId || CHURCH_MODERATOR_ROLES.includes(userRole);
   }
 
   async updateAnnouncement(
@@ -84,15 +106,10 @@ export class AnnouncementService {
     userRole: string,
     churchId: string
   ): Promise<Announcement> {
-    // getAnnouncementById throws if null, so after this line
-    // announcement is guaranteed to exist.
-    const announcement = await this.getAnnouncementById(id, churchId);
+    // getAnnouncementById throws if the announcement is missing or not visible
+    const announcement = await this.getAnnouncementById(id, churchId, userRole);
 
-    const canEdit =
-      announcement!.authorId === userId ||
-      ['CHURCH_ADMIN', 'PASTOR', 'SUPER_ADMIN'].includes(userRole);
-
-    if (!canEdit) {
+    if (!this.canModify(announcement, userId, userRole)) {
       throw new ForbiddenError('You do not have permission to edit this announcement');
     }
 
@@ -105,13 +122,9 @@ export class AnnouncementService {
     userRole: string,
     churchId: string
   ): Promise<void> {
-    const announcement = await this.getAnnouncementById(id, churchId);
+    const announcement = await this.getAnnouncementById(id, churchId, userRole);
 
-    const canDelete =
-      announcement!.authorId === userId ||
-      ['CHURCH_ADMIN', 'PASTOR', 'SUPER_ADMIN'].includes(userRole);
-
-    if (!canDelete) {
+    if (!this.canModify(announcement, userId, userRole)) {
       throw new ForbiddenError('You do not have permission to delete this announcement');
     }
 

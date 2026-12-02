@@ -32,6 +32,9 @@ import MoreScreen from '../screens/MoreScreen';
 import MembersScreen from '../screens/MembersScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import ChurchSettingsScreen from '../screens/ChurchSettingsScreen';
+import ManageMembersScreen from '../screens/ManageMembersScreen';
+import ChurchesScreen from '../screens/ChurchesScreen';
+import ChurchFormScreen from '../screens/ChurchFormScreen';
 
 // ─── Param list types ─────────────────────────────────────────────────────────
 
@@ -48,6 +51,10 @@ export type MoreStackParamList = {
   Members: undefined;
   Settings: undefined;
   ChurchSettings: undefined;
+  ManageMembers: undefined;
+  Churches: undefined;
+  // No churchId: create a church; with one: edit it
+  ChurchForm: { churchId?: string } | undefined;
 };
 
 // ─── Navigators ───────────────────────────────────────────────────────────────
@@ -108,6 +115,21 @@ function MoreNavigator() {
         name="ChurchSettings"
         component={ChurchSettingsScreen}
         options={{ title: 'Church Settings' }}
+      />
+      <MoreStack.Screen
+        name="ManageMembers"
+        component={ManageMembersScreen}
+        options={{ title: 'Manage Members' }}
+      />
+      <MoreStack.Screen
+        name="Churches"
+        component={ChurchesScreen}
+        options={{ title: 'All Churches' }}
+      />
+      <MoreStack.Screen
+        name="ChurchForm"
+        component={ChurchFormScreen}
+        options={{ title: 'Church' }}
       />
     </MoreStack.Navigator>
   );

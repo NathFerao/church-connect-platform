@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   View, StyleSheet, FlatList, RefreshControl, Alert,
-  KeyboardAvoidingView, Platform, ScrollView,
+  KeyboardAvoidingView, Platform, ScrollView, Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card, Text, Chip, IconButton, FAB, Portal, Modal, TextInput, Button, SegmentedButtons } from 'react-native-paper';
@@ -43,15 +43,22 @@ export default function PrayersScreen() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<Category>('OTHER');
+  const [isAnonymous, setIsAnonymous] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const openModal = () => { setTitle(''); setDescription(''); setCategory('OTHER'); setModalVisible(true); };
+  const openModal = () => {
+    setTitle(''); setDescription(''); setCategory('OTHER'); setIsAnonymous(false); setModalVisible(true);
+  };
 
   const handleSubmit = async () => {
     if (!title.trim() || !description.trim()) { Alert.alert('Error', 'Please fill in the title and description'); return; }
     setSubmitting(true);
     try {
-      await api.post('/prayers', { title: title.trim(), description: description.trim(), category });
+      await api.post('/prayers', {
+        title: title.trim(), description: description.trim(), category,
+        // Sent only when set; the backend defaults isAnonymous to false
+        ...(isAnonymous && { isAnonymous: true }),
+      });
       setModalVisible(false);
       await list.reload(); // new requests sort to the top of page 1
     } catch (error: any) {
@@ -141,6 +148,11 @@ export default function PrayersScreen() {
               <SegmentedButtons value={category} onValueChange={(v) => setCategory(v as Category)}
                 buttons={CATEGORY_OPTIONS.slice(3).map((o) => ({ value: o.value, label: o.label }))}
                 style={styles.segmented} />
+              <View style={styles.toggleRow}>
+                <Text variant="bodyMedium" style={{ color: c.text, flex: 1 }}>Post anonymously</Text>
+                <Switch value={isAnonymous} onValueChange={setIsAnonymous}
+                  trackColor={{ true: primary }} testID="anonymous-switch" />
+              </View>
               <View style={styles.modalActions}>
                 <Button mode="outlined" onPress={() => setModalVisible(false)} style={styles.modalBtn} disabled={submitting}>Cancel</Button>
                 <Button mode="contained" onPress={handleSubmit} style={styles.modalBtn}
@@ -171,6 +183,7 @@ const styles = StyleSheet.create({
   input: { marginBottom: 16 },
   fieldLabel: { marginBottom: 8 },
   segmented: { marginBottom: 8 },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
   modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12, marginTop: 16 },
   modalBtn: { flex: 1 },
 });

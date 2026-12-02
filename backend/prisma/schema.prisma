@@ -132,19 +132,20 @@ model Announcement {
   publishAt   DateTime?
   expiresAt   DateTime?
   
-  // Association
-  churchId    String
-  church      Church    @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  // Association. A null churchId is an app-wide announcement: posted by a
+  // super admin and shown to every church.
+  churchId    String?
+  church      Church?   @relation(fields: [churchId], references: [id], onDelete: Cascade)
   authorId    String
   author      User      @relation(fields: [authorId], references: [id])
-  
+
   // Metadata
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
-  
+
   // Relations
   comments    Comment[]
-  
+
   @@map("announcements")
 }
 

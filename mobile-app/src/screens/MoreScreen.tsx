@@ -7,6 +7,7 @@ import { MoreStackParamList } from '../navigation/AppNavigator';
 import { useAuthStore } from '../stores/auth.store';
 import { useThemeStore } from '../stores/theme.store';
 import { getColors, colors } from '../theme/colors';
+import { MANAGE_MEMBERS_ROLES } from './ManageMembersScreen';
 
 type NavProp = NativeStackNavigationProp<MoreStackParamList, 'MoreMenu'>;
 
@@ -37,6 +38,12 @@ export default function MoreScreen() {
     { label: 'Settings & Profile', icon: 'cog', onPress: () => navigation.navigate('Settings') },
     ...(CHURCH_SETTINGS_ROLES.includes(user?.role ?? '')
       ? [{ label: 'Church Settings', icon: 'church', onPress: () => navigation.navigate('ChurchSettings') }]
+      : []),
+    ...(MANAGE_MEMBERS_ROLES.includes(user?.role ?? '')
+      ? [{ label: 'Manage Members', icon: 'account-cog', onPress: () => navigation.navigate('ManageMembers') }]
+      : []),
+    ...(user?.role === 'SUPER_ADMIN'
+      ? [{ label: 'All Churches', icon: 'domain', onPress: () => navigation.navigate('Churches') }]
       : []),
   ];
 

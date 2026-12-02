@@ -1,7 +1,7 @@
 import { Church } from '@prisma/client';
 import { ChurchRepository } from '../repositories/church.repository';
 import { UserRepository } from '../repositories/user.repository';
-import { ConflictError, NotFoundError, ForbiddenError } from '../utils/errors';
+import { BadRequestError, ConflictError, NotFoundError, ForbiddenError } from '../utils/errors';
 import { generateSlug } from '../utils/helpers';
 import prisma from '../config/database';
 import bcrypt from 'bcryptjs';
@@ -217,6 +217,19 @@ export class ChurchService {
     const church = await this.churchRepository.findById(churchId);
     if (!church) {
       throw new NotFoundError('Church not found');
+    }
+
+    // App-wide announcements belong to no church, so the cascade does not remove
+    // them, and their author cannot be deleted while they exist (RESTRICT).
+    // Refuse clearly instead of failing on the foreign key.
+    const appWideByMembers = await prisma.announcement.count({
+      where: { churchId: null, author: { churchId } },
+    });
+    if (appWideByMembers > 0) {
+      throw new BadRequestError(
+        `A member of this church wrote ${appWideByMembers} app-wide announcement(s). ` +
+          'Delete them, or move that super admin to another church, before deleting this church.'
+      );
     }
 
     // Cascade delete is configured in Prisma schema

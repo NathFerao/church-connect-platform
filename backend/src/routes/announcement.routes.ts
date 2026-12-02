@@ -19,9 +19,10 @@ router.get(
   announcementController.getById
 );
 
+// A SUPER_ADMIN's post is app-wide (every church sees it); see AnnouncementService.createAnnouncement
 router.post(
   '/',
-  authorize('CHURCH_ADMIN', 'PASTOR', 'LEADER'),
+  authorize('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'LEADER'),
   [
     body('title').notEmpty().trim(),
     body('content').notEmpty().trim(),

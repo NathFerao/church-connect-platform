@@ -72,13 +72,35 @@ describe('announcements page', () => {
     expect(await screen.findByRole('button', { name: '+ New' })).toBeInTheDocument();
   });
 
-  it('[#8] hides "+ New" for SUPER_ADMIN (super admins are not part of a church)', async () => {
+  // [#8] revised: super admins post app-wide announcements (they still cannot create events)
+  it('[#8] SUPER_ADMIN sees "+ New", is told the post goes to every church, and posts it', async () => {
     loginAs('SUPER_ADMIN');
     routeGet({ '/announcements': () => paginated(items) });
+    apiMock.post.mockReturnValue(single({ id: 'new', churchId: null }));
     render(<AnnouncementsPage />);
-    await screen.findByText('Sunday picnic');
-    expect(screen.queryByRole('button', { name: '+ New' })).not.toBeInTheDocument();
-    expect(screen.queryByPlaceholderText('Title')).not.toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole('button', { name: '+ New' }));
+    expect(screen.getByText(/every church/)).toBeInTheDocument();
+    await userEvent.type(screen.getByPlaceholderText('Title'), 'Maintenance tonight');
+    await userEvent.type(screen.getByPlaceholderText('Write your announcement…'), 'Back by 10pm');
+    await userEvent.click(screen.getByRole('button', { name: 'Post to All Churches' }));
+
+    await waitFor(() =>
+      expect(apiMock.post).toHaveBeenCalledWith('/announcements', expect.objectContaining({ title: 'Maintenance tonight' }))
+    );
+  });
+
+  it('labels app-wide announcements "All churches"', async () => {
+    loginAs('MEMBER');
+    routeGet({
+      '/announcements': () => paginated([
+        { ...items[0], id: 'g1', title: 'Platform update', churchId: null },
+        { ...items[0], id: 'c1', title: 'Church picnic', churchId: 'church-1' },
+      ]),
+    });
+    render(<AnnouncementsPage />);
+    await screen.findByText('Platform update');
+    expect(screen.getAllByText('All churches')).toHaveLength(1);
   });
 
   it('posts title/content/priority with isPublished: true, then reloads the list', async () => {

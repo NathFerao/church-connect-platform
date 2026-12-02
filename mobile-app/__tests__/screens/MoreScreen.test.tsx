@@ -81,3 +81,31 @@ describe('MoreScreen', () => {
     expect(api.post).toHaveBeenCalledWith('/auth/logout');
   });
 });
+
+describe('MoreScreen: admin entries', () => {
+  it.each(['CHURCH_ADMIN', 'SUPER_ADMIN'])('%s sees "Manage Members" and it opens ManageMembers', (role) => {
+    setLoggedIn(makeUser({ role }), makeChurch());
+    renderWithProviders(<MoreScreen />);
+    fireEvent.press(screen.getByText('Manage Members'));
+    expect(mockNavigate).toHaveBeenCalledWith('ManageMembers');
+  });
+
+  it.each(['MEMBER', 'LEADER', 'PASTOR'])('%s does not see "Manage Members"', (role) => {
+    setLoggedIn(makeUser({ role }), makeChurch());
+    renderWithProviders(<MoreScreen />);
+    expect(screen.queryByText('Manage Members')).toBeNull();
+  });
+
+  it('only SUPER_ADMIN sees "All Churches"', () => {
+    setLoggedIn(makeUser({ role: 'SUPER_ADMIN' }), makeChurch());
+    renderWithProviders(<MoreScreen />);
+    fireEvent.press(screen.getByText('All Churches'));
+    expect(mockNavigate).toHaveBeenCalledWith('Churches');
+  });
+
+  it.each(['CHURCH_ADMIN', 'PASTOR', 'LEADER', 'MEMBER'])('%s does not see "All Churches"', (role) => {
+    setLoggedIn(makeUser({ role }), makeChurch());
+    renderWithProviders(<MoreScreen />);
+    expect(screen.queryByText('All Churches')).toBeNull();
+  });
+});

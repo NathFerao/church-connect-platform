@@ -29,6 +29,39 @@ describe('dashboard page', () => {
     expect(screen.getByRole('link', { name: /View all announcements/ })).toHaveAttribute('href', '/announcements');
   });
 
+  it('shows the events total, like the mobile dashboard', async () => {
+    loginAs('MEMBER');
+    routeGet({
+      '/announcements': () => paginated([], 1),
+      '/prayers': () => paginated([], 2),
+      '/testimonies': () => paginated([], 3),
+      '/events': () => paginated([], 9),
+      '/users/church-members': () => paginated([], 4),
+    });
+    render(<Dashboard />);
+
+    expect(await screen.findByText('No announcements yet.')).toBeInTheDocument();
+    expect(statValue('Events')).toBe('9');
+    expect(apiMock.get).toHaveBeenCalledWith('/events?limit=1');
+  });
+
+  it('a failing endpoint only zeroes its own stat', async () => {
+    loginAs('MEMBER');
+    routeGet({
+      '/announcements': () => paginated([{ id: 'a1', title: 'Still here', content: '' }], 5),
+      '/prayers': () => paginated([], 6),
+      '/testimonies': () => paginated([], 7),
+      '/events': () => apiError(500, 'down'),
+      '/users/church-members': () => paginated([], 8),
+    });
+    render(<Dashboard />);
+
+    expect(await screen.findByText('Still here')).toBeInTheDocument();
+    expect(statValue('Events')).toBe('0');
+    expect(statValue('Announcements')).toBe('5');
+    expect(statValue('Members')).toBe('8');
+  });
+
   it('degrades to zeros when a request fails', async () => {
     loginAs('MEMBER');
     apiMock.get.mockImplementation(() => apiError(500, 'down'));

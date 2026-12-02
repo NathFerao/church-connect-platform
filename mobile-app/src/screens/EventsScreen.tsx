@@ -6,7 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Card, Text, Chip, FAB, Portal, Modal, TextInput,
-  Button, Divider, ActivityIndicator,
+  Button, Divider, ActivityIndicator, IconButton,
 } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import {
@@ -57,7 +57,9 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 const DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
-const CREATOR_ROLES = ['SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'LEADER'];
+// Matches the backend's authorize() on POST/PUT/DELETE /events. Super admins do not
+// manage events (they post app-wide announcements instead).
+const CREATOR_ROLES = ['CHURCH_ADMIN', 'PASTOR', 'LEADER'];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -106,6 +108,8 @@ export default function EventsScreen() {
   const { items: events, setItems: setEvents, loading, refreshing } = list;
   const [registeringId, setRegisteringId] = useState<string | null>(null);
   const [createVisible, setCreateVisible] = useState(false);
+  // Set while the modal edits an existing event instead of creating one
+  const [editingEvent, setEditingEvent] = useState<Event | null>(null);
 
   // Form state
   const [title, setTitle] = useState('');
@@ -219,11 +223,28 @@ export default function EventsScreen() {
     setIsAllDay(false); setIsPublic(true); setMaxCapacity('');
     setRecurrenceType('none'); setWeekDays([]); setWeeksCount('4');
     setCustomDates([]); setCalendarMonth(new Date()); setShowTypePicker(false);
+    setEditingEvent(null);
   };
 
-  // ── Create ────────────────────────────────────────────────────────────────
+  const closeModal = () => { setCreateVisible(false); setEditingEvent(null); };
 
-  const handleCreate = async () => {
+  // ── Edit ──────────────────────────────────────────────────────────────────
+
+  const openEdit = (event: Event) => {
+    resetForm();
+    setEditingEvent(event);
+    setTitle(event.title); setDescription(event.description ?? '');
+    setEventType((EVENT_TYPES as string[]).includes(event.type) ? (event.type as EventType) : 'OTHER');
+    setLocation(event.location ?? '');
+    setStartTime(new Date(event.startTime)); setEndTime(new Date(event.endTime));
+    setIsAllDay(event.isAllDay); setIsPublic(event.isPublic);
+    setMaxCapacity(event.maxCapacity != null ? String(event.maxCapacity) : '');
+    setCreateVisible(true);
+  };
+
+  // ── Create / update ───────────────────────────────────────────────────────
+
+  const handleSubmit = async () => {
     if (!title.trim() || !description.trim()) {
       Alert.alert('Error', 'Title and description are required'); return;
     }
@@ -237,6 +258,23 @@ export default function EventsScreen() {
       isAllDay, isPublic,
       maxCapacity: maxCapacity ? parseInt(maxCapacity, 10) : undefined,
     };
+    if (editingEvent) {
+      // An edit changes this one event only (as on web); recurrence applies to creation.
+      // null clears an optional field that was set before.
+      payload.location = location.trim() || null;
+      payload.maxCapacity = maxCapacity ? parseInt(maxCapacity, 10) : null;
+      setSubmitting(true);
+      try {
+        await api.put(`/events/${editingEvent.id}`, payload);
+        closeModal();
+        await fetchEvents();
+      } catch (error: any) {
+        Alert.alert('Error', error?.response?.data?.error || 'Could not update event');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     if (recurrenceType === 'weekly' && weekDays.length > 0) {
       payload.recurrence = { type: 'weekly', weekDays, weeksCount: parseInt(weeksCount || '4', 10), customDates: [] };
     } else if (recurrenceType === 'custom' && customDates.length > 0) {
@@ -284,6 +322,11 @@ export default function EventsScreen() {
                 </Text>
                 {item.recurrenceGroupId && (
                   <Chip compact style={styles.recurChip} textStyle={styles.recurChipText}>Recurring</Chip>
+                )}
+                {canCreate && (
+                  <IconButton icon="pencil" size={16} iconColor={c.textSecondary}
+                    style={styles.editBtn} onPress={() => openEdit(item)}
+                    accessibilityLabel={`Edit ${item.title}`} testID={`edit-event-${item.id}`} />
                 )}
               </View>
               <Chip compact textStyle={{ color: 'white', fontSize: 10 }}
@@ -383,10 +426,17 @@ export default function EventsScreen() {
 
       {/* ─── Create Modal ─── */}
       <Portal>
-        <Modal visible={createVisible} onDismiss={() => setCreateVisible(false)}
+        <Modal visible={createVisible} onDismiss={closeModal}
           contentContainerStyle={[styles.modal, { backgroundColor: c.surface }]}>
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-            <Text variant="titleLarge" style={[styles.modalTitle, { color: c.text }]}>Create Event</Text>
+            <Text variant="titleLarge" style={[styles.modalTitle, { color: c.text }]}>
+              {editingEvent ? 'Edit Event' : 'Create Event'}
+            </Text>
+            {editingEvent?.recurrenceGroupId ? (
+              <Text variant="bodySmall" style={[styles.fieldLabel, { color: c.textSecondary }]}>
+                This is part of a recurring series. Changes apply to this event only.
+              </Text>
+            ) : null}
 
             <TextInput label="Title *" value={title} onChangeText={setTitle} style={styles.input} mode="outlined" />
             <TextInput label="Description *" value={description} onChangeText={setDescription}
@@ -469,7 +519,8 @@ export default function EventsScreen() {
             <TextInput label="Max Capacity (optional)" value={maxCapacity}
               onChangeText={setMaxCapacity} keyboardType="numeric" style={styles.input} mode="outlined" />
 
-            {/* Recurrence */}
+            {/* Recurrence (creation only) */}
+            {!editingEvent && (<>
             <Text variant="labelMedium" style={[styles.fieldLabel, { color: c.textSecondary }]}>Recurrence</Text>
             <View style={styles.recurrenceRow}>
               {(['none', 'weekly', 'custom'] as RecurrenceType[]).map((type) => (
@@ -539,15 +590,18 @@ export default function EventsScreen() {
                 )}
               </View>
             )}
+            </>)}
 
             <Divider style={{ marginVertical: 16 }} />
 
             <View style={styles.modalActions}>
-              <Button mode="outlined" onPress={() => setCreateVisible(false)}
+              <Button mode="outlined" onPress={closeModal}
                 style={styles.modalBtn} disabled={submitting}>Cancel</Button>
-              <Button mode="contained" onPress={handleCreate}
+              <Button mode="contained" onPress={handleSubmit}
                 style={styles.modalBtn} loading={submitting} disabled={submitting}>
-                {`Create${computedEventCount() > 1 ? ` ${computedEventCount()} Events` : ' Event'}`}
+                {editingEvent
+                  ? 'Update Event'
+                  : `Create${computedEventCount() > 1 ? ` ${computedEventCount()} Events` : ' Event'}`}
               </Button>
             </View>
           </ScrollView>
@@ -568,6 +622,7 @@ const styles = StyleSheet.create({
   empty: { textAlign: 'center', marginTop: 48 },
   eventCard: { marginBottom: 10, overflow: 'hidden' },
   typeBar: { height: 4, width: '100%' },
+  editBtn: { margin: 0, marginLeft: 'auto' },
   eventContent: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: 10, gap: 10 },
   dateBlock: { alignItems: 'center', minWidth: 40, paddingTop: 2 },
   dateMonth: { fontSize: 10, fontWeight: '600' },

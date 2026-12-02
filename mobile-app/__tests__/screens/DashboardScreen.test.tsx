@@ -1,5 +1,5 @@
 import React from 'react';
-import { screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import DashboardScreen from '../../src/screens/DashboardScreen';
 import apiModule from '../../src/services/api';
 import type { MockApi } from '../helpers/apiMock';
@@ -14,6 +14,7 @@ const TOTALS: Record<string, number> = {
   '/prayers?limit=1': 12,
   '/events?limit=1': 3,
   '/testimonies?limit=1': 5,
+  '/users/church-members?limit=1': 42,
 };
 
 beforeEach(() => {
@@ -29,7 +30,7 @@ describe('DashboardScreen', () => {
     expect(screen.getByText('Welcome, Jane')).toBeTruthy();
     expect(screen.getByText('Pastor')).toBeTruthy();
     expect(screen.getAllByText('Grace Chapel').length).toBe(2); // welcome card + church card
-    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(5));
   });
 
   it('shows pagination.total from each list endpoint as the stat counts', async () => {
@@ -40,6 +41,8 @@ describe('DashboardScreen', () => {
     expect(screen.getByText('7')).toBeTruthy();
     expect(screen.getByText('3')).toBeTruthy();
     expect(screen.getByText('5')).toBeTruthy();
+    expect(screen.getByText('42')).toBeTruthy();
+    expect(screen.getByText('Members')).toBeTruthy();
     for (const url of Object.keys(TOTALS)) expect(api.get).toHaveBeenCalledWith(url);
   });
 
@@ -48,7 +51,36 @@ describe('DashboardScreen', () => {
     setLoggedIn(makeUser(), makeChurch());
     renderWithProviders(<DashboardScreen />);
 
-    await waitFor(() => expect(api.get).toHaveBeenCalled());
-    expect(screen.getAllByText('0')).toHaveLength(4);
+    await waitFor(() => expect(screen.getByText('No announcements yet.')).toBeTruthy());
+    expect(screen.getAllByText('0')).toHaveLength(5);
+  });
+
+  it('a failing endpoint only zeroes its own stat', async () => {
+    api.get.mockImplementation(async (url: string) => {
+      if (url.startsWith('/users/church-members')) throw new Error('forbidden');
+      return paginated([{ id: 'x' }], TOTALS[url] ?? 0);
+    });
+    setLoggedIn(makeUser(), makeChurch());
+    renderWithProviders(<DashboardScreen />);
+
+    expect(await screen.findByText('12')).toBeTruthy();
+    expect(screen.getByText('7')).toBeTruthy();
+    expect(screen.getAllByText('0')).toHaveLength(1); // members only
+  });
+
+  it('shows the latest announcement and links to the Announcements tab', async () => {
+    api.get.mockImplementation(async (url: string) =>
+      url.startsWith('/announcements')
+        ? paginated([{ id: 'a1', title: 'Picnic on Sunday', content: 'Bring a dish' }], 7)
+        : paginated([], TOTALS[url] ?? 0)
+    );
+    const navigation = { navigate: jest.fn() };
+    setLoggedIn(makeUser(), makeChurch());
+    renderWithProviders(<DashboardScreen navigation={navigation} />);
+
+    expect(await screen.findByText('Picnic on Sunday')).toBeTruthy();
+    expect(screen.getByText('Bring a dish')).toBeTruthy();
+    fireEvent.press(screen.getByText('View all announcements →'));
+    expect(navigation.navigate).toHaveBeenCalledWith('Announcements');
   });
 });

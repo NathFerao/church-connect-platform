@@ -15,6 +15,8 @@ interface Announcement {
   content: string;
   priority: string;
   isPublished: boolean;
+  /** null for an app-wide announcement (posted by a super admin to every church) */
+  churchId?: string | null;
   author: { firstName: string; lastName: string };
   createdAt: string;
 }
@@ -37,7 +39,9 @@ export default function AnnouncementsPage() {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: '', content: '', priority: 'MEDIUM' });
 
-  const canCreate = ['CHURCH_ADMIN', 'PASTOR', 'LEADER'].includes(userRole);
+  // A super admin posts app-wide announcements; everyone else posts to their own church
+  const isSuperAdmin = userRole === 'SUPER_ADMIN';
+  const canCreate = isSuperAdmin || ['CHURCH_ADMIN', 'PASTOR', 'LEADER'].includes(userRole);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,6 +75,11 @@ export default function AnnouncementsPage() {
       {/* Create form */}
       {showForm && (
         <form onSubmit={handleCreate} className="bg-card rounded-xl border border-border shadow-sm p-4 mb-5 space-y-3">
+          {isSuperAdmin && (
+            <p className="text-sm text-muted-foreground">
+              This announcement goes to <strong>every church</strong> on the platform.
+            </p>
+          )}
           <input
             required value={form.title}
             onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
@@ -104,7 +113,7 @@ export default function AnnouncementsPage() {
             className="px-4 py-2 rounded-lg text-white text-sm font-medium"
             style={{ backgroundColor: primary }}
           >
-            Post Announcement
+            {isSuperAdmin ? 'Post to All Churches' : 'Post Announcement'}
           </button>
         </form>
       )}
@@ -121,7 +130,14 @@ export default function AnnouncementsPage() {
           items.map((item) => (
             <div key={item.id} className="bg-card rounded-xl border border-border shadow-sm p-4">
               <div className="flex items-start justify-between">
-                <h3 className="font-semibold text-foreground">{item.title}</h3>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-semibold text-foreground">{item.title}</h3>
+                  {item.churchId === null && (
+                    <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                      All churches
+                    </span>
+                  )}
+                </div>
                 <span
                   className="text-xs font-medium px-2 py-0.5 rounded-full text-white"
                   style={{ backgroundColor: PRIORITY_COLORS[item.priority] || '#9CA3AF' }}

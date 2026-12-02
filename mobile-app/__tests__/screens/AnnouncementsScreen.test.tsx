@@ -129,3 +129,27 @@ describe('AnnouncementsScreen', () => {
     expect(api.post.mock.calls[0][1]).toMatchObject({ isPublished: true });
   });
 });
+
+describe('AnnouncementsScreen: app-wide announcements', () => {
+  it('labels app-wide announcements "All churches"', async () => {
+    api.get.mockResolvedValue(paginated([
+      { ...announcements[0], churchId: null },
+      { ...announcements[1], churchId: 'church-1' },
+    ]));
+    await renderAs('MEMBER');
+    expect(screen.getAllByText('All churches')).toHaveLength(1);
+  });
+
+  it('[#8] tells a SUPER_ADMIN their post goes to every church', async () => {
+    await renderAs('SUPER_ADMIN');
+    fireEvent.press(screen.getByTestId('fab'));
+    expect(await screen.findByText(/goes to every church/)).toBeTruthy();
+  });
+
+  it('does not show that note to church staff', async () => {
+    await renderAs('CHURCH_ADMIN');
+    fireEvent.press(screen.getByTestId('fab'));
+    await screen.findByText('New Announcement');
+    expect(screen.queryByText(/goes to every church/)).toBeNull();
+  });
+});

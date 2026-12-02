@@ -12,6 +12,9 @@ const api = apiModule as unknown as MockApi;
 
 const ME = 'user-1';
 
+// Super admins post app-wide announcements but do not manage events (matches the backend)
+const EVENT_CREATOR_ROLES = CREATOR_ROLES.filter((r) => r !== 'SUPER_ADMIN');
+
 // Fixtures carry both shapes: the legacy `registrations` array the screen reads today and
 // the fields the backend actually returns (isRegistered, _count.registrations), kept
 // consistent, so these tests hold before and after the [#14] fix.
@@ -175,7 +178,7 @@ describe('EventsScreen: register / leave', () => {
 });
 
 describe('EventsScreen: create', () => {
-  it.each(CREATOR_ROLES)('shows the create button for %s', async (role) => {
+  it.each(EVENT_CREATOR_ROLES)('shows the create button for %s', async (role) => {
     await renderAs(role);
     expect(screen.getByTestId('fab')).toBeTruthy();
   });
@@ -183,6 +186,14 @@ describe('EventsScreen: create', () => {
   it('hides the create button for MEMBER', async () => {
     await renderAs('MEMBER');
     expect(screen.queryByTestId('fab')).toBeNull();
+  });
+
+  it('[#8] hides create, edit and long-press delete for SUPER_ADMIN (they do not manage events)', async () => {
+    await renderAs('SUPER_ADMIN');
+    expect(screen.queryByTestId('fab')).toBeNull();
+    expect(screen.queryByTestId('edit-event-e1')).toBeNull();
+    fireEvent(screen.getByText('Leaders Retreat'), 'longPress');
+    expect(alertSpy).not.toHaveBeenCalled();
   });
 
   it('posts a single event with the form values', async () => {
@@ -239,7 +250,7 @@ describe('EventsScreen: create', () => {
   });
 
   it('long-press offers delete (and delete-series for recurring events) to creators', async () => {
-    await renderAs('SUPER_ADMIN');
+    await renderAs('CHURCH_ADMIN');
     api.delete.mockResolvedValue(ok(null));
 
     fireEvent(screen.getByText('Leaders Retreat'), 'longPress');
@@ -259,5 +270,63 @@ describe('EventsScreen: create', () => {
     await renderAs('MEMBER');
     fireEvent(screen.getByText('Leaders Retreat'), 'longPress');
     expect(alertSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('EventsScreen: edit', () => {
+  it('shows an edit button to creators only', async () => {
+    await renderAs('MEMBER');
+    expect(screen.queryByTestId('edit-event-e1')).toBeNull();
+  });
+
+  it('opens the form filled with the event and PUTs the changes to /events/:id', async () => {
+    await renderAs('CHURCH_ADMIN');
+    api.put.mockResolvedValue(ok({ id: 'e1' }));
+
+    fireEvent.press(screen.getByTestId('edit-event-e1'));
+    expect(await screen.findByText('Edit Event')).toBeTruthy();
+    expect(getInputByLabel('Title *').props.value).toBe('Sunday Service');
+    expect(getInputByLabel('Location').props.value).toBe('Main Hall');
+    // Recurrence is for creation only
+    expect(screen.queryByText('Recurrence')).toBeNull();
+
+    fireEvent.changeText(getInputByLabel('Title *'), 'Sunday Worship');
+    fireEvent.changeText(getInputByLabel('Location'), '');
+    fireEvent.press(screen.getByText('Update Event'));
+
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    const [url, body] = api.put.mock.calls[0];
+    expect(url).toBe('/events/e1');
+    expect(body).toMatchObject({ title: 'Sunday Worship', type: 'SERVICE', location: null, maxCapacity: null });
+    expect(body.recurrence).toBeUndefined();
+    expect(api.post).not.toHaveBeenCalled();
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2)); // reloads page 1
+  });
+
+  it('notes that editing a recurring event changes only that event', async () => {
+    await renderAs('LEADER');
+    fireEvent.press(screen.getByTestId('edit-event-e3'));
+    expect(await screen.findByText(/Changes apply to this event only/)).toBeTruthy();
+    expect(getInputByLabel('Max Capacity (optional)').props.value).toBe('1');
+  });
+
+  it('alerts and keeps the form open when the update fails', async () => {
+    await renderAs('PASTOR');
+    api.put.mockRejectedValue(apiError(403, 'Forbidden'));
+    fireEvent.press(screen.getByTestId('edit-event-e1'));
+    fireEvent.press(await screen.findByText('Update Event'));
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Error', 'Forbidden'));
+    expect(screen.getByText('Edit Event')).toBeTruthy();
+  });
+
+  it('the create button after an edit opens the create form, not the edit one', async () => {
+    await renderAs('CHURCH_ADMIN');
+    fireEvent.press(screen.getByTestId('edit-event-e1'));
+    await screen.findByText('Edit Event');
+    fireEvent.press(screen.getByText('Cancel'));
+    fireEvent.press(screen.getByTestId('fab'));
+    expect(await screen.findByText('Recurrence')).toBeTruthy();
+    expect(screen.queryByText('Update Event')).toBeNull();
+    expect(screen.queryByText('Edit Event')).toBeNull();
   });
 });

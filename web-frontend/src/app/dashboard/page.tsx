@@ -6,44 +6,48 @@ import AppShell from '@/components/layout/AppShell';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useThemeStore } from '@/lib/stores/theme.store';
 import api from '@/lib/api';
-import { Bell, Heart, BookOpen, Users } from 'lucide-react';
+import { Bell, Heart, BookOpen, Users, Calendar } from 'lucide-react';
 
 interface Stats {
   announcements: number;
   prayerRequests: number;
   testimonies: number;
+  events: number;
   members: number;
 }
+
+/** pagination.total from a settled list request, or 0 if it failed. */
+type ListResponse = { data: { data?: { pagination?: { total?: number } } } };
+const totalOf = (r: PromiseSettledResult<ListResponse>): number =>
+  r.status === 'fulfilled' ? r.value.data.data?.pagination?.total || 0 : 0;
 
 export default function Dashboard() {
   const user = useAuthStore((s) => s.user);
   const { primary } = useThemeStore();
-  const [stats, setStats] = useState<Stats>({ announcements: 0, prayerRequests: 0, testimonies: 0, members: 0 });
+  const [stats, setStats] = useState<Stats>({ announcements: 0, prayerRequests: 0, testimonies: 0, events: 0, members: 0 });
   const [recentAnnouncement, setRecentAnnouncement] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchData = async () => {
-      try {
-        const [annRes, prayRes, testRes, membersRes] = await Promise.all([
-          api.get('/announcements?limit=1&sortBy=createdAt&sortOrder=desc'),
-          api.get('/prayers?limit=1&sortBy=createdAt&sortOrder=desc'),
-          api.get('/testimonies?limit=1&sortBy=createdAt&sortOrder=desc'),
-          api.get('/users/church-members?limit=1'),
-        ]);
+      // Settled one by one, so a failing endpoint only zeroes its own stat
+      const [annRes, prayRes, testRes, eventsRes, membersRes] = await Promise.allSettled([
+        api.get('/announcements?limit=1&sortBy=createdAt&sortOrder=desc'),
+        api.get('/prayers?limit=1&sortBy=createdAt&sortOrder=desc'),
+        api.get('/testimonies?limit=1&sortBy=createdAt&sortOrder=desc'),
+        api.get('/events?limit=1'),
+        api.get('/users/church-members?limit=1'),
+      ]);
 
-        setRecentAnnouncement(annRes.data.data?.data?.[0] || null);
-        setStats({
-          announcements: annRes.data.data?.pagination?.total || 0,
-          prayerRequests: prayRes.data.data?.pagination?.total || 0,
-          testimonies: testRes.data.data?.pagination?.total || 0,
-          members: membersRes.data.data?.pagination?.total || 0,
-        });
-      } catch {
-        // silently degrade
-      } finally {
-        setLoading(false);
-      }
+      setRecentAnnouncement(annRes.status === 'fulfilled' ? annRes.value.data.data?.data?.[0] || null : null);
+      setStats({
+        announcements: totalOf(annRes),
+        prayerRequests: totalOf(prayRes),
+        testimonies: totalOf(testRes),
+        events: totalOf(eventsRes),
+        members: totalOf(membersRes),
+      });
+      setLoading(false);
     };
     fetchData();
   }, []);
@@ -52,6 +56,7 @@ export default function Dashboard() {
     { label: 'Announcements', value: stats.announcements, icon: Bell, color: '#4F46E5' },
     { label: 'Prayer Requests', value: stats.prayerRequests, icon: Heart, color: '#E11D48' },
     { label: 'Testimonies', value: stats.testimonies, icon: BookOpen, color: '#059669' },
+    { label: 'Events', value: stats.events, icon: Calendar, color: '#0891B2' },
     { label: 'Members', value: stats.members, icon: Users, color: '#D97706' },
   ];
 
@@ -71,7 +76,7 @@ export default function Dashboard() {
       </div>
 
       {/* Stats row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
         {cards.map(({ label, value, icon: Icon, color }) => (
           <div
             key={label}

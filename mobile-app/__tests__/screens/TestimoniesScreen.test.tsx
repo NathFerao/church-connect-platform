@@ -157,3 +157,15 @@ describe('TestimoniesScreen', () => {
     });
   });
 });
+
+describe('TestimoniesScreen: featured', () => {
+  it('marks featured testimonies with a star, like the web app', async () => {
+    api.get.mockResolvedValue(paginated([
+      { ...testimonies[0], isFeatured: true },
+      { ...testimonies[0], id: 't2', title: 'New Job', isFeatured: false },
+    ]));
+    await renderAs();
+    expect(screen.getByTestId('featured-t1')).toBeTruthy();
+    expect(screen.queryByTestId('featured-t2')).toBeNull();
+  });
+});

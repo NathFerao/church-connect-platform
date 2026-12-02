@@ -29,7 +29,8 @@ export class AnnouncementController {
     try {
       const announcement = await this.announcementService.getAnnouncementById(
         getParam(req, 'id'),
-        req.churchId!
+        req.churchId!,
+        req.user!.role
       );
       res.json(successResponse(announcement));
     } catch (error) {
@@ -42,7 +43,8 @@ export class AnnouncementController {
       const announcement = await this.announcementService.createAnnouncement(
         req.body,
         req.user!.id,
-        req.churchId!
+        req.churchId!,
+        req.user!.role
       );
       res.status(201).json(successResponse(announcement, 'Announcement created successfully'));
     } catch (error) {
