@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
 import {
   View, StyleSheet, FlatList, RefreshControl, Alert,
-  KeyboardAvoidingView, Platform, ScrollView, TouchableOpacity,
+  KeyboardAvoidingView, Platform, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Card, Text, Chip, FAB, Portal, Modal, TextInput, Button } from 'react-native-paper';
+import { Text, FAB, Portal, Modal, TextInput, Button, SegmentedButtons } from 'react-native-paper';
 import api from '../services/api';
 import { useAppTheme } from '../hooks/useAppTheme';
 import { useAuthStore } from '../stores/auth.store';
 import { usePaginatedList } from '../hooks/usePaginatedList';
 import ListFooterSpinner from '../components/ListFooterSpinner';
+import ScreenHeader from '../components/ScreenHeader';
+import EmptyState from '../components/EmptyState';
+import FeedPost from '../components/FeedPost';
 import { format } from 'date-fns';
 
 interface Announcement {
@@ -22,10 +25,6 @@ interface Announcement {
 
 type Priority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
 
-const PRIORITY_COLORS: Record<string, string> = {
-  LOW: '#9CA3AF', MEDIUM: '#3B82F6', HIGH: '#F59E0B', URGENT: '#EF4444',
-};
-
 const PRIORITY_OPTIONS: { label: string; value: Priority }[] = [
   { label: 'Low', value: 'LOW' }, { label: 'Medium', value: 'MEDIUM' },
   { label: 'High', value: 'HIGH' }, { label: 'Urgent', value: 'URGENT' },
@@ -35,7 +34,7 @@ const PRIORITY_OPTIONS: { label: string; value: Priority }[] = [
 const CREATOR_ROLES = ['SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'LEADER'];
 
 export default function AnnouncementsScreen() {
-  const { isDark, c, primary } = useAppTheme();
+  const { c, primary } = useAppTheme();
   const { user } = useAuthStore();
   const canCreate = CREATOR_ROLES.includes(user?.role ?? '');
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
@@ -47,7 +46,6 @@ export default function AnnouncementsScreen() {
   const [content, setContent] = useState('');
   const [priority, setPriority] = useState<Priority>('MEDIUM');
   const [submitting, setSubmitting] = useState(false);
-
 
   const openModal = () => { setTitle(''); setContent(''); setPriority('MEDIUM'); setModalVisible(true); };
 
@@ -63,8 +61,6 @@ export default function AnnouncementsScreen() {
     } finally { setSubmitting(false); }
   };
 
-  const borderColor = isDark ? '#374151' : '#D1D5DB';
-
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: c.background }]} edges={['top']}>
       <FlatList
@@ -75,39 +71,31 @@ export default function AnnouncementsScreen() {
         onEndReached={list.loadMore}
         onEndReachedThreshold={0.5}
         ListFooterComponent={<ListFooterSpinner visible={list.loadingMore} />}
-        ListHeaderComponent={
-          <Text variant="headlineSmall" style={[styles.heading, { color: c.text }]}>Announcements</Text>
-        }
+        ListHeaderComponent={<ScreenHeader title="Announcements" />}
         renderItem={({ item }) => (
-          <Card style={[styles.card, { backgroundColor: c.surface }]}>
-            <Card.Content>
-              <View style={styles.header}>
-                <Text variant="titleMedium" style={[styles.cardTitle, { color: c.text }]}>{item.title}</Text>
-                <Chip compact textStyle={{ color: 'white', fontSize: 10 }}
-                  style={{ backgroundColor: PRIORITY_COLORS[item.priority] ?? '#6B7280' }}>
-                  {item.priority}
-                </Chip>
+          <FeedPost
+            authorName={`${item.author.firstName} ${item.author.lastName}`}
+            meta={format(new Date(item.createdAt), 'MMM d, yyyy')}
+            title={item.title}
+            body={item.content}
+            footer={
+              <View style={styles.footer}>
+                <Text variant="labelSmall" style={{ color: c.textSecondary, letterSpacing: 0.5 }}>{item.priority}</Text>
+                {item.churchId === null && (
+                  <Text variant="labelSmall" style={{ color: primary, fontWeight: '600' }}>All churches</Text>
+                )}
               </View>
-              {item.churchId === null && (
-                <Chip compact icon="earth" style={styles.appWideChip} textStyle={styles.appWideChipText}>
-                  All churches
-                </Chip>
-              )}
-              <Text variant="bodyMedium" style={[styles.cardContent, { color: c.textSecondary }]}>{item.content}</Text>
-              <Text variant="bodySmall" style={{ color: c.textSecondary, fontSize: 12 }}>
-                {item.author.firstName} {item.author.lastName} • {format(new Date(item.createdAt), 'MMM d, yyyy')}
-              </Text>
-            </Card.Content>
-          </Card>
+            }
+          />
         )}
-        ListEmptyComponent={!loading ? <Text style={[styles.empty, { color: c.textSecondary }]}>No announcements yet</Text> : null}
+        ListEmptyComponent={!loading ? <EmptyState icon="bullhorn-outline" message="No announcements yet" /> : null}
       />
 
       {canCreate && <FAB icon="plus" style={[styles.fab, { backgroundColor: primary }]} onPress={openModal} />}
 
       <Portal>
         <Modal visible={modalVisible} onDismiss={() => setModalVisible(false)}
-          contentContainerStyle={[styles.modal, { backgroundColor: c.surface }]}>
+          contentContainerStyle={[styles.modal, { backgroundColor: c.background }]}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView showsVerticalScrollIndicator={false}>
               <Text variant="titleLarge" style={[styles.modalTitle, { color: c.text }]}>New Announcement</Text>
@@ -120,21 +108,9 @@ export default function AnnouncementsScreen() {
               <TextInput label="Content" value={content} onChangeText={setContent}
                 style={styles.input} mode="outlined" multiline numberOfLines={5} />
               <Text variant="labelMedium" style={[styles.fieldLabel, { color: c.textSecondary }]}>Priority</Text>
-              <View style={styles.priorityRow}>
-                {PRIORITY_OPTIONS.map((opt) => (
-                  <TouchableOpacity key={opt.value}
-                    style={[styles.priorityBtn, { borderColor },
-                      priority === opt.value && { borderColor: PRIORITY_COLORS[opt.value], backgroundColor: `${PRIORITY_COLORS[opt.value]}18` }]}
-                    onPress={() => setPriority(opt.value)}>
-                    <View style={[styles.priorityDot, { backgroundColor: PRIORITY_COLORS[opt.value] }]} />
-                    <Text style={[styles.priorityLabel,
-                      { color: priority === opt.value ? PRIORITY_COLORS[opt.value] : c.textSecondary },
-                      priority === opt.value && { fontWeight: '600' }]}>
-                      {opt.label}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+              <SegmentedButtons value={priority} onValueChange={(v) => setPriority(v as Priority)}
+                buttons={PRIORITY_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                style={styles.segmented} />
               <View style={styles.modalActions}>
                 <Button mode="outlined" onPress={() => setModalVisible(false)} style={styles.modalBtn} disabled={submitting}>Cancel</Button>
                 <Button mode="contained" onPress={handleSubmit} style={styles.modalBtn}
@@ -150,24 +126,14 @@ export default function AnnouncementsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  list: { padding: 16, paddingBottom: 80 },
-  heading: { fontWeight: 'bold', marginBottom: 16 },
-  card: { marginBottom: 12 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8, gap: 8 },
-  cardTitle: { flex: 1, fontWeight: 'bold' },
-  cardContent: { marginBottom: 8 },
-  appWideChip: { alignSelf: 'flex-start', marginBottom: 8 },
-  appWideChipText: { fontSize: 11 },
-  empty: { textAlign: 'center', marginTop: 32 },
-  fab: { position: 'absolute', bottom: 24, right: 24 },
+  list: { paddingBottom: 96 },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  fab: { position: 'absolute', bottom: 24, right: 20 },
   modal: { margin: 20, borderRadius: 16, padding: 24, maxHeight: '90%' },
-  modalTitle: { fontWeight: 'bold', marginBottom: 20 },
+  modalTitle: { fontWeight: '700', marginBottom: 20 },
   input: { marginBottom: 16 },
   fieldLabel: { marginBottom: 10 },
-  priorityRow: { flexDirection: 'row', gap: 8, marginBottom: 20, flexWrap: 'wrap' },
-  priorityBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1.5, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, flex: 1, justifyContent: 'center' },
-  priorityDot: { width: 8, height: 8, borderRadius: 4 },
-  priorityLabel: { fontSize: 13 },
+  segmented: { marginBottom: 20 },
   modalActions: { flexDirection: 'row', gap: 12 },
   modalBtn: { flex: 1 },
 });

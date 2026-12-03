@@ -46,7 +46,9 @@ describe('AnnouncementsScreen', () => {
     expect(screen.getByText('Bring a dish to share')).toBeTruthy();
     expect(screen.getByText('HIGH')).toBeTruthy();
     expect(screen.getByText('LOW')).toBeTruthy();
-    expect(screen.getByText(/Pat Smith • Mar 1, 2026/)).toBeTruthy();
+    // Feed-style header: author on one line, date on the next
+    expect(screen.getByText('Pat Smith')).toBeTruthy();
+    expect(screen.getByText('Mar 1, 2026')).toBeTruthy();
   });
 
   it('shows the empty state when there are none', async () => {

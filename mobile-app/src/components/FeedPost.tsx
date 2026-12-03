@@ -13,11 +13,13 @@ interface Props {
   body: string;
   /** Actions row under the body, e.g. a pray button. */
   footer?: React.ReactNode;
+  /** Small trailing element in the header, e.g. a featured star. */
+  headerRight?: React.ReactNode;
   onPress?: () => void;
 }
 
 /** Instagram-style post: avatar and author on top, content, optional actions, hairline below. */
-export default function FeedPost({ authorName, authorImageUrl, meta, title, body, footer, onPress }: Props) {
+export default function FeedPost({ authorName, authorImageUrl, meta, title, body, footer, headerRight, onPress }: Props) {
   const { c } = useAppTheme();
   const content = (
     <>
@@ -34,6 +36,7 @@ export default function FeedPost({ authorName, authorImageUrl, meta, title, body
           <Text variant="bodyLarge" style={[styles.author, { color: c.text }]} numberOfLines={1}>{authorName}</Text>
           {meta ? <Text variant="bodySmall" style={{ color: c.textSecondary }}>{meta}</Text> : null}
         </View>
+        {headerRight}
       </View>
       {onPress ? (
         <TouchableOpacity onPress={onPress} accessibilityRole="button" style={styles.body}>

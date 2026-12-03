@@ -29,7 +29,7 @@ describe('DashboardScreen', () => {
 
     expect(screen.getByText('Welcome, Jane')).toBeTruthy();
     expect(screen.getByText('Pastor')).toBeTruthy();
-    expect(screen.getAllByText('Grace Chapel').length).toBe(2); // welcome card + church card
+    expect(screen.getByText('Grace Chapel')).toBeTruthy(); // shown once, as the header subtitle
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(5));
   });
 
