@@ -54,6 +54,7 @@ In tests:
 | `api/testimonies.test.ts` | Create, published visibility per role, featured list, edit/delete permissions |
 | `api/events.test.ts` | Create permissions, weekly and custom recurring series (exact dates and durations), list/upcoming, edit/delete, delete whole series, registration, capacity |
 | `api/churches.test.ts` | Church sign-up, branding settings, slug regeneration, super-admin management, cascade delete |
+| `api/content-display.test.ts` | Per-church display windows (days, 0 = no limit) for announcements, prayers, testimonies and events: defaults, admin-only changes, validation, server-side list filtering for every role, church isolation |
 | `api/users.test.ts` | Own profile and password, member list, creating members, activate/deactivate, roles (last-admin rule), assigning users by email, unassigned users |
 | `api/upload.test.ts` | Logo upload, file type checks, permissions, serving the file |
 | `api/rate-limit.test.ts` | Failed-login limit (20 per 15 minutes) and API limit headers |
