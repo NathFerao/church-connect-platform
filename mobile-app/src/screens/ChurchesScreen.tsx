@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, StyleSheet, FlatList, RefreshControl, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Text, Card, IconButton, FAB, ActivityIndicator, Icon } from 'react-native-paper';
+import { Text, IconButton, FAB, ActivityIndicator, Icon } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { format } from 'date-fns';
 import { MoreStackParamList } from '../navigation/AppNavigator';
@@ -98,13 +98,12 @@ export default function ChurchesScreen({ navigation }: Props) {
         contentContainerStyle={styles.list}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListHeaderComponent={
-          <Text variant="bodySmall" style={{ color: c.textSecondary, marginBottom: 12 }}>
+          <Text variant="bodySmall" style={{ color: c.textSecondary, marginTop: 12, marginBottom: 8, paddingHorizontal: 16 }}>
             Manage churches across the platform
           </Text>
         }
         renderItem={({ item }) => (
-          <Card style={[styles.card, { backgroundColor: c.surface }]}>
-            <Card.Content style={styles.cardContent}>
+          <View style={[styles.row, { borderBottomColor: c.divider }]}>
               <View style={[styles.iconBox, { backgroundColor: `${primary}15` }]}>
                 <Icon source="church" size={24} color={primary} />
               </View>
@@ -129,8 +128,7 @@ export default function ChurchesScreen({ navigation }: Props) {
                   disabled={deletingId === item.id}
                   onPress={() => handleDelete(item)} />
               </View>
-            </Card.Content>
-          </Card>
+          </View>
         )}
         ListEmptyComponent={
           <Text style={[styles.empty, { color: c.textSecondary }]}>No churches yet. Tap + to create one.</Text>
@@ -145,12 +143,11 @@ export default function ChurchesScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   centered: { justifyContent: 'center', alignItems: 'center', padding: 24 },
-  list: { padding: 16, paddingBottom: 96 },
-  card: { marginBottom: 12 },
-  cardContent: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  list: { paddingBottom: 96 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
   iconBox: { width: 44, height: 44, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   info: { flex: 1 },
   name: { fontWeight: 'bold', marginBottom: 2 },
-  empty: { textAlign: 'center', marginTop: 48 },
+  empty: { textAlign: 'center', marginTop: 48, paddingHorizontal: 16 },
   fab: { position: 'absolute', bottom: 24, right: 24 },
 });

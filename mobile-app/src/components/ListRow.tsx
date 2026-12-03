@@ -13,16 +13,19 @@ interface Props {
   onPress?: () => void;
   /** Hairline divider under the row. Defaults to true. */
   showDivider?: boolean;
+  /** Red title for irreversible actions such as sign out. */
+  destructive?: boolean;
 }
 
 /** Flat list row with a hairline divider (Teams style). */
-export default function ListRow({ title, subtitle, left, right, onPress, showDivider = true }: Props) {
+export default function ListRow({ title, subtitle, left, right, onPress, showDivider = true, destructive = false }: Props) {
   const { c } = useAppTheme();
   const body = (
     <>
       {left ? <View style={styles.left}>{left}</View> : null}
       <View style={styles.middle}>
-        <Text variant="bodyLarge" numberOfLines={1} style={[styles.title, { color: c.text }]}>{title}</Text>
+        <Text variant="bodyLarge" numberOfLines={1}
+          style={[styles.title, { color: destructive ? '#DC2626' : c.text }]}>{title}</Text>
         {subtitle ? (
           <Text variant="bodyMedium" numberOfLines={2} style={{ color: c.textSecondary }}>{subtitle}</Text>
         ) : null}

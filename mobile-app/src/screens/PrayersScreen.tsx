@@ -101,6 +101,7 @@ export default function PrayersScreen() {
             : `${item.requester.firstName} ${item.requester.lastName}`;
           return (
             <FeedPost
+              testID="card"
               authorName={author}
               meta={format(new Date(item.createdAt), 'MMM d')}
               title={item.title}

@@ -16,10 +16,11 @@ interface Props {
   /** Small trailing element in the header, e.g. a featured star. */
   headerRight?: React.ReactNode;
   onPress?: () => void;
+  testID?: string;
 }
 
 /** Instagram-style post: avatar and author on top, content, optional actions, hairline below. */
-export default function FeedPost({ authorName, authorImageUrl, meta, title, body, footer, headerRight, onPress }: Props) {
+export default function FeedPost({ authorName, authorImageUrl, meta, title, body, footer, headerRight, onPress, testID }: Props) {
   const { c } = useAppTheme();
   const content = (
     <>
@@ -29,7 +30,7 @@ export default function FeedPost({ authorName, authorImageUrl, meta, title, body
   );
 
   return (
-    <View style={[styles.post, { borderBottomColor: c.divider }]}>
+    <View testID={testID} style={[styles.post, { borderBottomColor: c.divider }]}>
       <View style={styles.header}>
         <Avatar name={authorName} imageUrl={authorImageUrl} size={36} />
         <View style={styles.headerText}>

@@ -23,8 +23,7 @@ const OAUTH_REDIRECT_URI = Linking.createURL('auth/callback');
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
 export default function LoginScreen({ navigation }: Props) {
-  const { isDark } = useThemeStore();
-  const c = getColors(isDark);
+  const c = getColors(useThemeStore((s) => s.isDark));
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -142,10 +141,7 @@ export default function LoginScreen({ navigation }: Props) {
         <TouchableOpacity
           style={[
             styles.googleBtn,
-            {
-              backgroundColor: isDark ? '#1F2937' : 'white',
-              borderColor: isDark ? '#374151' : '#D1D5DB',
-            },
+            { borderColor: c.divider },
             (googleLoading || loading) && styles.btnDisabled,
           ]}
           onPress={handleGoogleLogin}
@@ -161,9 +157,9 @@ export default function LoginScreen({ navigation }: Props) {
 
         {/* Or divider */}
         <View style={styles.orRow}>
-          <Divider style={[styles.orLine, { backgroundColor: isDark ? '#374151' : '#E5E7EB' }]} />
+          <Divider style={[styles.orLine, { backgroundColor: c.divider }]} />
           <Text variant="bodySmall" style={[styles.orText, { color: c.textSecondary }]}>or</Text>
-          <Divider style={[styles.orLine, { backgroundColor: isDark ? '#374151' : '#E5E7EB' }]} />
+          <Divider style={[styles.orLine, { backgroundColor: c.divider }]} />
         </View>
 
         <TextInput
@@ -209,11 +205,11 @@ export default function LoginScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { flex: 1, justifyContent: 'center', padding: 24 },
-  title: { textAlign: 'center', marginBottom: 8, fontWeight: 'bold' },
-  subtitle: { textAlign: 'center', marginBottom: 28 },
+  title: { textAlign: 'left', marginBottom: 4, fontWeight: '700' },
+  subtitle: { textAlign: 'left', marginBottom: 28 },
   googleBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
-    borderWidth: 1.5, borderRadius: 8, paddingVertical: 12, marginBottom: 20,
+    borderWidth: 1, borderRadius: 10, paddingVertical: 12, marginBottom: 20,
   },
   btnDisabled: { opacity: 0.6 },
   googleG: { fontSize: 17, fontWeight: '800', color: '#4285F4' },

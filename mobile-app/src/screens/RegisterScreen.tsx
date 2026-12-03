@@ -177,7 +177,7 @@ export default function RegisterScreen({ navigation }: Props) {
         <TouchableOpacity
           style={[
             styles.googleBtn,
-            { backgroundColor: isDark ? '#1F2937' : 'white', borderColor: isDark ? '#374151' : '#D1D5DB' },
+            { backgroundColor: c.background, borderColor: c.divider },
             (googleLoading || loading) && styles.btnDisabled,
           ]}
           onPress={handleGoogleLogin}
@@ -193,9 +193,9 @@ export default function RegisterScreen({ navigation }: Props) {
 
         {/* Divider */}
         <View style={styles.orRow}>
-          <Divider style={[styles.orLine, { backgroundColor: isDark ? '#374151' : '#E5E7EB' }]} />
+          <Divider style={[styles.orLine, { backgroundColor: c.divider }]} />
           <Text variant="bodySmall" style={[styles.orText, { color: c.textSecondary }]}>or</Text>
-          <Divider style={[styles.orLine, { backgroundColor: isDark ? '#374151' : '#E5E7EB' }]} />
+          <Divider style={[styles.orLine, { backgroundColor: c.divider }]} />
         </View>
 
         {/* Form fields */}

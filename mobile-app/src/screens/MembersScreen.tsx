@@ -1,11 +1,14 @@
 import React, { useState, useMemo } from 'react';
 import { View, StyleSheet, FlatList, RefreshControl, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Text, Chip, Avatar, Searchbar, ActivityIndicator } from 'react-native-paper';
+import { Text, Searchbar, ActivityIndicator } from 'react-native-paper';
 import { useAppTheme } from '../hooks/useAppTheme';
 import { usePaginatedList } from '../hooks/usePaginatedList';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import ListFooterSpinner from '../components/ListFooterSpinner';
+import ScreenHeader from '../components/ScreenHeader';
+import ListRow from '../components/ListRow';
+import Avatar from '../components/Avatar';
 
 interface Member {
   id: string; firstName: string; lastName: string;
@@ -20,22 +23,13 @@ const ROLE_FILTERS: { label: string; value: RoleFilter }[] = [
   { label: 'Admin', value: 'CHURCH_ADMIN' }, { label: 'Super Admin', value: 'SUPER_ADMIN' },
 ];
 
-const ROLE_COLORS: Record<string, string> = {
-  SUPER_ADMIN: '#DC2626', CHURCH_ADMIN: '#7C3AED',
-  PASTOR: '#2563EB', LEADER: '#059669', MEMBER: '#6B7280',
-};
-
 const ROLE_LABELS: Record<string, string> = {
   SUPER_ADMIN: 'Super Admin', CHURCH_ADMIN: 'Admin',
   PASTOR: 'Pastor', LEADER: 'Leader', MEMBER: 'Member',
 };
 
-function getInitials(firstName: string, lastName: string) {
-  return `${firstName?.[0] ?? ''}${lastName?.[0] ?? ''}`.toUpperCase();
-}
-
 export default function MembersScreen() {
-  const { isDark, c, primary } = useAppTheme();
+  const { c, primary } = useAppTheme();
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL');
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
@@ -70,30 +64,14 @@ export default function MembersScreen() {
   const filtersPending = search.trim() !== debouncedSearch || list.reloading;
   const memberCount = filtersPending || !list.hasMore ? filtered.length : list.total;
 
-  const renderMember = ({ item }: { item: Member }) => {
-    const roleColor = ROLE_COLORS[item.role] ?? '#6B7280';
-    return (
-      <View style={styles.row}>
-        {item.avatarUrl ? (
-          <Avatar.Image size={44} source={{ uri: item.avatarUrl }} />
-        ) : (
-          <Avatar.Text size={44} label={getInitials(item.firstName, item.lastName)}
-            style={{ backgroundColor: roleColor }} labelStyle={styles.avatarLabel} />
-        )}
-        <View style={styles.info}>
-          <Text variant="titleSmall" style={[styles.name, { color: c.text }]}>
-            {item.firstName} {item.lastName}
-          </Text>
-          <Text variant="bodySmall" style={{ color: c.textSecondary, marginTop: 2 }} numberOfLines={1}>
-            {item.email}
-          </Text>
-        </View>
-        <Chip compact textStyle={{ color: 'white', fontSize: 10 }} style={{ backgroundColor: roleColor }}>
-          {ROLE_LABELS[item.role] ?? item.role}
-        </Chip>
-      </View>
-    );
-  };
+  const renderMember = ({ item }: { item: Member }) => (
+    <ListRow
+      title={`${item.firstName} ${item.lastName}`}
+      subtitle={item.email}
+      left={<Avatar name={`${item.firstName} ${item.lastName}`} imageUrl={item.avatarUrl} size={40} />}
+      right={<Text variant="bodySmall" style={{ color: c.textSecondary }}>{ROLE_LABELS[item.role] ?? item.role}</Text>}
+    />
+  );
 
   if (loading) {
     return (
@@ -104,8 +82,6 @@ export default function MembersScreen() {
       </SafeAreaView>
     );
   }
-
-  const borderColor = isDark ? '#374151' : '#D1D5DB';
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: c.background }]} edges={['top']}>
@@ -120,32 +96,31 @@ export default function MembersScreen() {
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View>
-            <Text variant="headlineSmall" style={[styles.heading, { color: c.text }]}>Members</Text>
-            <Searchbar placeholder="Search by name or email" value={search} onChangeText={setSearch}
-              style={[styles.searchbar, { backgroundColor: c.surface, borderColor }]}
-              inputStyle={[styles.searchInput, { color: c.text }]}
-              placeholderTextColor={c.textSecondary} />
-            <View style={styles.filters}>
-              {ROLE_FILTERS.map((f) => (
-                <TouchableOpacity key={f.value}
-                  style={[styles.filterChip, { borderColor },
-                    roleFilter === f.value && { borderColor: primary, backgroundColor: `${primary}15` }]}
-                  onPress={() => setRoleFilter(f.value)}>
-                  <Text style={[styles.filterChipText, { color: c.textSecondary },
-                    roleFilter === f.value && { color: primary, fontWeight: '600' }]}>
-                    {f.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+            <ScreenHeader title="Members" subtitle={`${memberCount} member${memberCount !== 1 ? 's' : ''}`} />
+            <View style={styles.searchWrap}>
+              <Searchbar placeholder="Search by name or email" value={search} onChangeText={setSearch}
+                style={[styles.searchbar, { backgroundColor: c.surfaceMuted }]}
+                inputStyle={[styles.searchInput, { color: c.text }]}
+                placeholderTextColor={c.textSecondary} elevation={0} />
             </View>
-            <Text variant="bodySmall" style={{ color: c.textSecondary, marginBottom: 8 }}>
-              {memberCount} member{memberCount !== 1 ? 's' : ''}
-            </Text>
+            <View style={styles.filters}>
+              {ROLE_FILTERS.map((f) => {
+                const active = roleFilter === f.value;
+                return (
+                  <TouchableOpacity key={f.value}
+                    style={[styles.filterChip, { borderColor: c.divider },
+                      active && { borderColor: primary, backgroundColor: `${primary}15` }]}
+                    onPress={() => setRoleFilter(f.value)}>
+                    <Text style={[styles.filterChipText, { color: c.textSecondary },
+                      active && { color: primary, fontWeight: '600' }]}>
+                      {f.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </View>
         }
-        ItemSeparatorComponent={() => (
-          <View style={[styles.separator, { backgroundColor: isDark ? '#1F2937' : '#F3F4F6' }]} />
-        )}
         renderItem={renderMember}
         ListEmptyComponent={
           <Text style={[styles.empty, { color: c.textSecondary }]}>
@@ -160,17 +135,12 @@ export default function MembersScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  list: { padding: 16, paddingBottom: 32 },
-  heading: { fontWeight: 'bold', marginBottom: 12 },
-  searchbar: { marginBottom: 12, elevation: 0, borderWidth: 1 },
-  searchInput: { fontSize: 14 },
-  filters: { flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap' },
+  list: { paddingBottom: 32 },
+  searchWrap: { paddingHorizontal: 16, marginBottom: 12 },
+  searchbar: { borderRadius: 10 },
+  searchInput: { fontSize: 15 },
+  filters: { flexDirection: 'row', gap: 8, marginBottom: 8, paddingHorizontal: 16, flexWrap: 'wrap' },
   filterChip: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6 },
   filterChipText: { fontSize: 13 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 12 },
-  avatarLabel: { fontSize: 15, fontWeight: '700' },
-  info: { flex: 1 },
-  name: { fontWeight: '600' },
-  separator: { height: 1 },
   empty: { textAlign: 'center', marginTop: 48 },
 });
