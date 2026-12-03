@@ -11,6 +11,12 @@ let w: World;
 beforeEach(async () => {
   await resetDb();
   w = await createWorld();
+  // These paging tests seed announcements with fixed 2026 dates, which the
+  // default 30-day display window would hide. Turn the window off for this church.
+  await prisma.church.update({
+    where: { id: w.churchA.id },
+    data: { announcementDisplayDays: 0 } as any,
+  });
 });
 
 const MAX = 200;
