@@ -1,4 +1,4 @@
-import { Event } from '@prisma/client';
+import { Event, Prisma } from '@prisma/client';
 import prisma from '../config/database';
 import { BaseRepository } from './base.repository';
 import { PaginationParams } from '../types';
@@ -8,15 +8,27 @@ export class EventRepository extends BaseRepository<Event> {
     super(prisma.event);
   }
 
+  /**
+   * Events in the list: all of the church's events that start on or after
+   * `startAfter` (the display window). Null means no limit.
+   */
+  visibleWhere(churchId: string, startAfter: Date | null = null): Prisma.EventWhereInput {
+    return {
+      churchId,
+      ...(startAfter && { startTime: { gte: startAfter } }),
+    };
+  }
+
   async findByChurch(
     churchId: string,
     params?: PaginationParams,
-    userId?: string
+    userId?: string,
+    startAfter: Date | null = null
   ) {
     const { page = 1, limit = 10, sortBy = 'startTime', sortOrder = 'asc' } = params || {};
 
     return prisma.event.findMany({
-      where: { churchId },
+      where: this.visibleWhere(churchId, startAfter),
       skip: (page - 1) * limit,
       take: limit,
       orderBy: { [sortBy]: sortOrder as 'asc' | 'desc' },

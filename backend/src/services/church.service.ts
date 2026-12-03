@@ -170,6 +170,10 @@ export class ChurchService {
       timezone?: string;
       allowPublicEvents?: boolean;
       allowInterChurch?: boolean;
+      announcementDisplayDays?: number;
+      prayerDisplayDays?: number;
+      testimonyDisplayDays?: number;
+      eventDisplayDays?: number;
     },
     userId: string,
     userRole: string

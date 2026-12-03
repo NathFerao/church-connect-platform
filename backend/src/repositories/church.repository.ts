@@ -1,6 +1,7 @@
 import { Church, Prisma } from '@prisma/client';
 import prisma from '../config/database';
 import { BaseRepository } from './base.repository';
+import { DEFAULT_DISPLAY_DAYS, DisplayDays } from '../utils/displayWindow';
 
 const publicChurchSelect = {
   id: true,
@@ -22,6 +23,25 @@ export class ChurchRepository extends BaseRepository<Church> {
 
   async findBySlug(slug: string): Promise<Church | null> {
     return prisma.church.findUnique({ where: { slug } });
+  }
+
+  /** A church's display windows; falls back to the default if the church is missing. */
+  async getDisplayDays(churchId: string): Promise<DisplayDays> {
+    const church = await prisma.church.findUnique({
+      where: { id: churchId },
+      select: {
+        announcementDisplayDays: true,
+        prayerDisplayDays: true,
+        testimonyDisplayDays: true,
+        eventDisplayDays: true,
+      },
+    });
+    return {
+      announcement: church?.announcementDisplayDays ?? DEFAULT_DISPLAY_DAYS,
+      prayer: church?.prayerDisplayDays ?? DEFAULT_DISPLAY_DAYS,
+      testimony: church?.testimonyDisplayDays ?? DEFAULT_DISPLAY_DAYS,
+      event: church?.eventDisplayDays ?? DEFAULT_DISPLAY_DAYS,
+    };
   }
 
   async findPublicChurches(): Promise<PublicChurch[]> {

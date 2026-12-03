@@ -1,8 +1,10 @@
 import { Testimony } from '@prisma/client';
 import { TestimonyRepository } from '../repositories/testimony.repository';
+import { ChurchRepository } from '../repositories/church.repository';
 import { NotFoundError, ForbiddenError } from '../utils/errors';
 import { PaginationParams, PaginatedResponse } from '../types';
 import { paginatedResponse, pickFields } from '../utils/helpers';
+import { displayCutoff } from '../utils/displayWindow';
 
 /** Roles that see drafts and can edit, feature or delete any testimony. */
 const STAFF_ROLES = ['CHURCH_ADMIN', 'PASTOR', 'SUPER_ADMIN'];
@@ -12,9 +14,11 @@ const EDITABLE_FIELDS = ['title', 'content', 'category', 'imageUrl', 'videoUrl',
 
 export class TestimonyService {
   private testimonyRepository: TestimonyRepository;
+  private churchRepository: ChurchRepository;
 
   constructor() {
     this.testimonyRepository = new TestimonyRepository();
+    this.churchRepository = new ChurchRepository();
   }
 
   async getTestimonies(
@@ -25,15 +29,18 @@ export class TestimonyService {
   ): Promise<PaginatedResponse<Testimony>> {
     // Staff see every testimony; others see published ones plus their own drafts
     const viewer = { userId, includeUnpublished: STAFF_ROLES.includes(userRole) };
+    const days = await this.churchRepository.getDisplayDays(churchId);
+    const createdAfter = displayCutoff(days.testimony);
 
-    const testimonies = await this.testimonyRepository.findByChurch(churchId, viewer, params);
-    const total = await this.testimonyRepository.countByChurch(churchId, viewer);
+    const testimonies = await this.testimonyRepository.findByChurch(churchId, viewer, params, createdAfter);
+    const total = await this.testimonyRepository.countByChurch(churchId, viewer, createdAfter);
 
     return paginatedResponse(testimonies, params, total);
   }
 
   async getFeatured(churchId: string): Promise<Testimony[]> {
-    return this.testimonyRepository.findFeatured(churchId);
+    const days = await this.churchRepository.getDisplayDays(churchId);
+    return this.testimonyRepository.findFeatured(churchId, displayCutoff(days.testimony));
   }
 
   async getTestimonyById(id: string, churchId: string): Promise<Testimony> {

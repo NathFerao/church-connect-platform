@@ -1,8 +1,10 @@
 import { PrayerRequest } from '@prisma/client';
 import { PrayerRequestRepository } from '../repositories/prayer.repository';
+import { ChurchRepository } from '../repositories/church.repository';
 import { NotFoundError, ForbiddenError, ConflictError, BadRequestError } from '../utils/errors';
 import { PaginationParams, PaginatedResponse } from '../types';
 import { paginatedResponse, pickFields } from '../utils/helpers';
+import { displayCutoff } from '../utils/displayWindow';
 
 /** Fields the requester may set when creating or editing a request. */
 const EDITABLE_FIELDS = ['title', 'description', 'category', 'isAnonymous', 'isPrivate'] as const;
@@ -18,9 +20,11 @@ export type PrayerRequestView = Omit<PrayerRequest, 'requesterId'> & {
 
 export class PrayerService {
   private prayerRepository: PrayerRequestRepository;
+  private churchRepository: ChurchRepository;
 
   constructor() {
     this.prayerRepository = new PrayerRequestRepository();
+    this.churchRepository = new ChurchRepository();
   }
 
   async getPrayerRequests(
@@ -28,7 +32,9 @@ export class PrayerService {
     userId: string,
     params: PaginationParams
   ): Promise<PaginatedResponse<PrayerRequestView>> {
-    const rows = await this.prayerRepository.findByChurch(churchId, userId, params);
+    const days = await this.churchRepository.getDisplayDays(churchId);
+    const createdAfter = displayCutoff(days.prayer);
+    const rows = await this.prayerRepository.findByChurch(churchId, userId, params, createdAfter);
 
     const prayers = rows.map(({ prayers: myPrayers, ...request }) => {
       const view: PrayerRequestView = { ...request, hasPrayed: myPrayers.length > 0 };
@@ -40,13 +46,9 @@ export class PrayerService {
       return view;
     });
 
-    const total = await this.prayerRepository.count({ 
-      churchId,
-      OR: [
-        { isPrivate: false },
-        { requesterId: userId },
-      ],
-    });
+    const total = await this.prayerRepository.count(
+      this.prayerRepository.visibleWhere(churchId, userId, createdAfter)
+    );
 
     return paginatedResponse(prayers, params, total);
   }

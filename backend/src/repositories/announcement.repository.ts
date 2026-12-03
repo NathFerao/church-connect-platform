@@ -20,6 +20,8 @@ export interface VisibilityOptions {
   includeUnpublished?: boolean;
   /** Only super admins see app-wide drafts; everyone else sees app-wide ones once live. */
   includeGlobalDrafts?: boolean;
+  /** Hide anything created before this date (the church's display window). */
+  createdAfter?: Date | null;
 }
 
 /**
@@ -29,13 +31,16 @@ export interface VisibilityOptions {
  */
 const visibleWhere = (
   churchId: string,
-  { includeUnpublished = false, includeGlobalDrafts = false }: VisibilityOptions
-): Prisma.AnnouncementWhereInput => ({
-  OR: [
-    includeUnpublished ? { churchId } : { churchId, ...liveWhere() },
-    includeGlobalDrafts ? { churchId: null } : { churchId: null, ...liveWhere() },
-  ],
-});
+  { includeUnpublished = false, includeGlobalDrafts = false, createdAfter = null }: VisibilityOptions
+): Prisma.AnnouncementWhereInput => {
+  const visible: Prisma.AnnouncementWhereInput = {
+    OR: [
+      includeUnpublished ? { churchId } : { churchId, ...liveWhere() },
+      includeGlobalDrafts ? { churchId: null } : { churchId: null, ...liveWhere() },
+    ],
+  };
+  return createdAfter ? { AND: [visible, { createdAt: { gte: createdAfter } }] } : visible;
+};
 
 export class AnnouncementRepository extends BaseRepository<Announcement> {
   constructor() {

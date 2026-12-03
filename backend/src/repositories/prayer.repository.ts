@@ -1,4 +1,4 @@
-import { PrayerRequest, Prayer } from '@prisma/client';
+import { PrayerRequest, Prayer, Prisma } from '@prisma/client';
 import prisma from '../config/database';
 import { BaseRepository } from './base.repository';
 import { PaginationParams } from '../types';
@@ -8,21 +8,28 @@ export class PrayerRequestRepository extends BaseRepository<PrayerRequest> {
     super(prisma.prayerRequest);
   }
 
+  /** Where clause shared by the list and its count, so pagination adds up. */
+  visibleWhere(churchId: string, userId: string, createdAfter: Date | null): Prisma.PrayerRequestWhereInput {
+    return {
+      churchId,
+      OR: [
+        { isPrivate: false },
+        { requesterId: userId },
+      ],
+      ...(createdAfter && { createdAt: { gte: createdAfter } }),
+    };
+  }
+
   async findByChurch(
     churchId: string,
     userId: string,
-    params?: PaginationParams
+    params?: PaginationParams,
+    createdAfter: Date | null = null
   ) {
     const { page = 1, limit = 10, sortBy = 'createdAt', sortOrder = 'desc' } = params || {};
 
     return prisma.prayerRequest.findMany({
-      where: {
-        churchId,
-        OR: [
-          { isPrivate: false },
-          { requesterId: userId },
-        ],
-      },
+      where: this.visibleWhere(churchId, userId, createdAfter),
       skip: (page - 1) * limit,
       take: limit,
       orderBy: { [sortBy]: sortOrder as 'asc' | 'desc' },

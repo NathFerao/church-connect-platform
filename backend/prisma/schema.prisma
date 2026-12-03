@@ -37,7 +37,13 @@ model Church {
   // Settings
   allowPublicEvents Boolean  @default(false)
   allowInterChurch  Boolean  @default(false)
-  
+
+  // How many days each content type stays in the lists (0 = no limit)
+  announcementDisplayDays Int @default(30)
+  prayerDisplayDays       Int @default(30)
+  testimonyDisplayDays    Int @default(30)
+  eventDisplayDays        Int @default(30)
+
   // Metadata
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

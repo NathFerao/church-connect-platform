@@ -38,6 +38,11 @@ router.put(
     body('email').optional().isEmail(),
     body('primaryColor').optional().matches(/^#[0-9A-F]{6}$/i),  // Hex color
     body('secondaryColor').optional().matches(/^#[0-9A-F]{6}$/i),
+    // Days each content type stays in the lists; 0 = no limit
+    body('announcementDisplayDays').optional().isInt({ min: 0, max: 365 }),
+    body('prayerDisplayDays').optional().isInt({ min: 0, max: 365 }),
+    body('testimonyDisplayDays').optional().isInt({ min: 0, max: 365 }),
+    body('eventDisplayDays').optional().isInt({ min: 0, max: 365 }),
     validate,
   ],
   churchController.updateCurrentSettings
