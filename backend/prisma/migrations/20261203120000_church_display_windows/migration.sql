@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE "churches" ADD COLUMN "announcementDisplayDays" INTEGER NOT NULL DEFAULT 30,
+ADD COLUMN "prayerDisplayDays" INTEGER NOT NULL DEFAULT 30,
+ADD COLUMN "testimonyDisplayDays" INTEGER NOT NULL DEFAULT 30,
+ADD COLUMN "eventDisplayDays" INTEGER NOT NULL DEFAULT 30;

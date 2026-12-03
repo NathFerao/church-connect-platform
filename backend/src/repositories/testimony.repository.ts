@@ -12,10 +12,17 @@ export interface TestimonyViewer {
   includeUnpublished: boolean;
 }
 
-const visibleTo = (churchId: string, viewer: TestimonyViewer): Prisma.TestimonyWhereInput =>
-  viewer.includeUnpublished
+/** `createdAfter` is the church's display window: older testimonies are hidden. */
+const visibleTo = (
+  churchId: string,
+  viewer: TestimonyViewer,
+  createdAfter: Date | null = null
+): Prisma.TestimonyWhereInput => ({
+  ...(viewer.includeUnpublished
     ? { churchId }
-    : { churchId, OR: [{ isPublished: true }, { authorId: viewer.userId }] };
+    : { churchId, OR: [{ isPublished: true }, { authorId: viewer.userId }] }),
+  ...(createdAfter && { createdAt: { gte: createdAfter } }),
+});
 
 export class TestimonyRepository extends BaseRepository<Testimony> {
   constructor() {
@@ -25,12 +32,13 @@ export class TestimonyRepository extends BaseRepository<Testimony> {
   async findByChurch(
     churchId: string,
     viewer: TestimonyViewer,
-    params?: PaginationParams
+    params?: PaginationParams,
+    createdAfter: Date | null = null
   ): Promise<Testimony[]> {
     const { page = 1, limit = 10, sortBy = 'createdAt', sortOrder = 'desc' } = params || {};
 
     return prisma.testimony.findMany({
-      where: visibleTo(churchId, viewer),
+      where: visibleTo(churchId, viewer, createdAfter),
       skip: (page - 1) * limit,
       take: limit,
       orderBy: { [sortBy]: sortOrder as 'asc' | 'desc' },
@@ -43,12 +51,13 @@ export class TestimonyRepository extends BaseRepository<Testimony> {
     });
   }
 
-  async findFeatured(churchId: string): Promise<Testimony[]> {
+  async findFeatured(churchId: string, createdAfter: Date | null = null): Promise<Testimony[]> {
     return prisma.testimony.findMany({
       where: {
         churchId,
         isPublished: true,
         isFeatured: true,
+        ...(createdAfter && { createdAt: { gte: createdAfter } }),
       },
       orderBy: { createdAt: 'desc' },
       take: 5,
@@ -60,7 +69,11 @@ export class TestimonyRepository extends BaseRepository<Testimony> {
     });
   }
 
-  async countByChurch(churchId: string, viewer: TestimonyViewer): Promise<number> {
-    return prisma.testimony.count({ where: visibleTo(churchId, viewer) });
+  async countByChurch(
+    churchId: string,
+    viewer: TestimonyViewer,
+    createdAfter: Date | null = null
+  ): Promise<number> {
+    return prisma.testimony.count({ where: visibleTo(churchId, viewer, createdAfter) });
   }
 }

@@ -1,8 +1,10 @@
 import { Announcement } from '@prisma/client';
 import { AnnouncementRepository } from '../repositories/announcement.repository';
+import { ChurchRepository } from '../repositories/church.repository';
 import { NotFoundError, ForbiddenError } from '../utils/errors';
 import { PaginationParams, PaginatedResponse } from '../types';
 import { paginatedResponse, pickFields } from '../utils/helpers';
+import { displayCutoff } from '../utils/displayWindow';
 
 /** Content fields that may be set; author and church are fixed by the server. */
 const EDITABLE_FIELDS = [
@@ -23,9 +25,11 @@ const isAppWide = (a: Pick<Announcement, 'churchId'>) => a.churchId === null;
 
 export class AnnouncementService {
   private announcementRepository: AnnouncementRepository;
+  private churchRepository: ChurchRepository;
 
   constructor() {
     this.announcementRepository = new AnnouncementRepository();
+    this.churchRepository = new ChurchRepository();
   }
 
   async getAnnouncements(
@@ -34,9 +38,11 @@ export class AnnouncementService {
     userRole: string,
     params: PaginationParams
   ): Promise<PaginatedResponse<Announcement>> {
+    const days = await this.churchRepository.getDisplayDays(churchId);
     const visibility = {
       includeUnpublished: CHURCH_MODERATOR_ROLES.includes(userRole),
       includeGlobalDrafts: userRole === 'SUPER_ADMIN',
+      createdAfter: displayCutoff(days.announcement),
     };
 
     const announcements = await this.announcementRepository.findByChurch(churchId, params, visibility);

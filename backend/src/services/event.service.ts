@@ -1,8 +1,10 @@
 import { Event } from '@prisma/client';
 import { EventRepository } from '../repositories/event.repository';
+import { ChurchRepository } from '../repositories/church.repository';
 import { NotFoundError, ForbiddenError, ConflictError, BadRequestError } from '../utils/errors';
 import { PaginationParams, PaginatedResponse } from '../types';
 import { paginatedResponse, pickFields } from '../utils/helpers';
+import { displayCutoff } from '../utils/displayWindow';
 import prisma from '../config/database';
 import { randomUUID } from 'crypto';
 
@@ -58,9 +60,11 @@ interface CreateEventData {
 
 export class EventService {
   private eventRepository: EventRepository;
+  private churchRepository: ChurchRepository;
 
   constructor() {
     this.eventRepository = new EventRepository();
+    this.churchRepository = new ChurchRepository();
   }
 
   async getEvents(
@@ -68,8 +72,10 @@ export class EventService {
     params: PaginationParams,
     userId?: string
   ): Promise<PaginatedResponse<Event>> {
-    const rows = await this.eventRepository.findByChurch(churchId, params, userId);
-    const total = await this.eventRepository.count({ churchId });
+    const days = await this.churchRepository.getDisplayDays(churchId);
+    const startAfter = displayCutoff(days.event);
+    const rows = await this.eventRepository.findByChurch(churchId, params, userId, startAfter);
+    const total = await this.eventRepository.count(this.eventRepository.visibleWhere(churchId, startAfter));
 
     // The repository loads only this user's registration, so one query covers the page
     const events = rows.map(({ registrations, ...event }) =>
