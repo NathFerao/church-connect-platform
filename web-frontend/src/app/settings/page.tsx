@@ -9,6 +9,16 @@ import toast from 'react-hot-toast';
 
 type Tab = 'profile' | 'church';
 
+type DayKey = 'announcementDisplayDays' | 'prayerDisplayDays' | 'testimonyDisplayDays' | 'eventDisplayDays';
+
+/** How long each content type stays in the lists, in days (0 = no limit). */
+const DAY_FIELDS: { key: DayKey; label: string }[] = [
+  { key: 'announcementDisplayDays', label: 'Announcements' },
+  { key: 'prayerDisplayDays', label: 'Prayer requests' },
+  { key: 'testimonyDisplayDays', label: 'Testimonies' },
+  { key: 'eventDisplayDays', label: 'Events' },
+];
+
 export default function SettingsPage() {
   const user = useAuthStore((s) => s.user);
   const { refresh: refreshTheme } = useThemeStore();
@@ -42,6 +52,14 @@ export default function SettingsPage() {
     logoUrl: '',
   });
 
+  // Kept as text while typing; converted to whole numbers on save
+  const [displayForm, setDisplayForm] = useState<Record<DayKey, string>>({
+    announcementDisplayDays: '30',
+    prayerDisplayDays: '30',
+    testimonyDisplayDays: '30',
+    eventDisplayDays: '30',
+  });
+
   const canEditChurch = user?.role === 'CHURCH_ADMIN' || user?.role === 'SUPER_ADMIN';
 
   useEffect(() => {
@@ -50,6 +68,12 @@ export default function SettingsPage() {
         if (canEditChurch) {
           const { data } = await api.get('/churches/settings');
           setChurchForm(data.data);
+          setDisplayForm({
+            announcementDisplayDays: String(data.data.announcementDisplayDays ?? 30),
+            prayerDisplayDays: String(data.data.prayerDisplayDays ?? 30),
+            testimonyDisplayDays: String(data.data.testimonyDisplayDays ?? 30),
+            eventDisplayDays: String(data.data.eventDisplayDays ?? 30),
+          });
         }
       } catch (error) {
         toast.error('Failed to load church settings');
@@ -120,9 +144,21 @@ export default function SettingsPage() {
 
   const handleChurchSubmit = async (e: FormEvent) => {
     e.preventDefault();
+
+    const days = {} as Record<DayKey, number>;
+    for (const { key } of DAY_FIELDS) {
+      const text = displayForm[key].trim();
+      const n = Number(text);
+      if (text === '' || !Number.isInteger(n) || n < 0 || n > 365) {
+        toast.error('Display days must be whole numbers from 0 to 365');
+        return;
+      }
+      days[key] = n;
+    }
+
     setSaving(true);
     try {
-      await api.put('/churches/settings', churchForm);
+      await api.put('/churches/settings', { ...churchForm, ...days });
       toast.success('Church settings saved!');
       const { data } = await api.get('/auth/profile');
       const updatedChurch = data.data.church;
@@ -278,6 +314,34 @@ export default function SettingsPage() {
                     <input type="text" name="secondaryColor" value={churchForm.secondaryColor} onChange={changeChurch} placeholder="#10B981" className={inputCls} />
                   </div>
                 </div>
+              </div>
+            </div>
+
+            {/* How long content stays in the lists */}
+            <div className={cardCls}>
+              <h2 className="text-lg font-semibold text-foreground mb-1">Content display</h2>
+              <p className="text-sm text-muted-foreground mb-4">
+                How many days each item stays in the lists and on the dashboard, counted from when it was
+                created (events: from their start date). Applies to everyone, including admins. 0 = no limit.
+              </p>
+              <div className="grid grid-cols-2 gap-4">
+                {DAY_FIELDS.map(({ key, label }) => (
+                  <div key={key}>
+                    <label htmlFor={key} className={labelCls}>{label} (days)</label>
+                    <input
+                      id={key}
+                      name={key}
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={365}
+                      step={1}
+                      value={displayForm[key]}
+                      onChange={(e) => setDisplayForm((f) => ({ ...f, [key]: e.target.value }))}
+                      className={inputCls}
+                    />
+                  </div>
+                ))}
               </div>
             </div>
 
