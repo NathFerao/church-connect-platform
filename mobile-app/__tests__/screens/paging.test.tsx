@@ -126,7 +126,7 @@ describe('PrayersScreen paging', () => {
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/prayers/p22/pray'));
     await waitFor(() => expect(within(card()).getByText('3', hidden)).toBeTruthy());
-    expect(within(card()).getByText('heart', hidden)).toBeTruthy();
+    expect(within(card()).getByText('hands-pray', hidden)).toBeTruthy();
     expect(screen.getByText('Prayer 1')).toBeTruthy(); // page 1 still there
     expect(api.get).toHaveBeenCalledTimes(2);
   });

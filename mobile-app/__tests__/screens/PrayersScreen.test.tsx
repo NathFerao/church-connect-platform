@@ -95,15 +95,17 @@ describe('PrayersScreen', () => {
 
     // Icons render their name as hidden text (see jest.setup.js).
     const icon = (name: string) => screen.queryByText(name, { includeHiddenElements: true });
-    expect(icon('heart-outline')).toBeTruthy();
+    expect(icon('hands-pray')).toBeTruthy();
+    expect(icon('heart')).toBeNull();
+    expect(icon('heart-outline')).toBeNull();
 
     fireEvent.press(screen.getByTestId('icon-button'));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/prayers/p1/pray'));
-    await waitFor(() => expect(icon('heart')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('5')).toBeTruthy());
 
     fireEvent.press(screen.getByTestId('icon-button'));
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/prayers/p1/pray'));
-    await waitFor(() => expect(icon('heart-outline')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('4')).toBeTruthy());
   });
 
   describe('[#15] prayed state comes from hasPrayed', () => {
@@ -120,8 +122,7 @@ describe('PrayersScreen', () => {
       api.delete.mockResolvedValue(ok(null));
       await renderWith(true, 4);
 
-      expect(icon('heart')).toBeTruthy();
-      expect(icon('heart-outline')).toBeNull();
+      expect(icon('hands-pray')).toBeTruthy();
       expect(screen.getByText('4')).toBeTruthy();
 
       fireEvent.press(screen.getByTestId('icon-button'));
@@ -129,21 +130,19 @@ describe('PrayersScreen', () => {
       await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/prayers/p1/pray'));
       expect(api.post).not.toHaveBeenCalled();
       await waitFor(() => expect(screen.getByText('3')).toBeTruthy());
-      expect(icon('heart-outline')).toBeTruthy();
     });
 
     it('[#15] hasPrayed: false renders the not-prayed state, and tapping sends POST and raises the count', async () => {
       api.post.mockResolvedValue(ok(null));
       await renderWith(false, 4);
 
-      expect(icon('heart-outline')).toBeTruthy();
+      expect(icon('hands-pray')).toBeTruthy();
 
       fireEvent.press(screen.getByTestId('icon-button'));
 
       await waitFor(() => expect(api.post).toHaveBeenCalledWith('/prayers/p1/pray'));
       expect(api.delete).not.toHaveBeenCalled();
       await waitFor(() => expect(screen.getByText('5')).toBeTruthy());
-      expect(icon('heart')).toBeTruthy();
     });
   });
 });

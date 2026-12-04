@@ -10,6 +10,7 @@ import { useAppTheme } from '../hooks/useAppTheme';
 import { usePaginatedList } from '../hooks/usePaginatedList';
 import ListFooterSpinner from '../components/ListFooterSpinner';
 import ScreenHeader from '../components/ScreenHeader';
+import CategoryTag from '../components/CategoryTag';
 import EmptyState from '../components/EmptyState';
 import FeedPost from '../components/FeedPost';
 import { format } from 'date-fns';
@@ -106,15 +107,15 @@ export default function PrayersScreen() {
               meta={format(new Date(item.createdAt), 'MMM d')}
               title={item.title}
               body={item.description}
+              headerRight={<CategoryTag label={item.category} />}
               footer={
-                <View style={styles.footer}>
-                  <View style={styles.prayRow}>
-                    <IconButton icon={prayed ? 'heart' : 'heart-outline'}
-                      iconColor={prayed ? primary : c.textSecondary}
-                      size={20} onPress={() => togglePray(item)} style={styles.prayIcon} />
-                    <Text variant="bodyMedium" style={{ color: c.textSecondary }}>{item._count.prayers}</Text>
-                  </View>
-                  <Text variant="labelSmall" style={{ color: c.textSecondary, letterSpacing: 0.5 }}>{item.category}</Text>
+                <View style={styles.prayRow}>
+                  <IconButton icon="hands-pray"
+                    accessibilityLabel={prayed ? 'Prayed for this request' : 'Pray for this request'}
+                    accessibilityState={{ checked: prayed }}
+                    iconColor={prayed ? primary : c.textSecondary}
+                    size={20} onPress={() => togglePray(item)} style={styles.prayIcon} />
+                  <Text variant="bodyMedium" style={{ color: c.textSecondary }}>{item._count.prayers}</Text>
                 </View>
               }
             />
@@ -162,7 +163,6 @@ export default function PrayersScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   list: { paddingBottom: 96 },
-  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   prayRow: { flexDirection: 'row', alignItems: 'center' },
   prayIcon: { margin: 0 },
   fab: { position: 'absolute', bottom: 24, right: 20 },

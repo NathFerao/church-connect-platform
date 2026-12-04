@@ -14,6 +14,7 @@ import ListFooterSpinner from '../components/ListFooterSpinner';
 import ScreenHeader from '../components/ScreenHeader';
 import EmptyState from '../components/EmptyState';
 import FeedPost from '../components/FeedPost';
+import CategoryTag from '../components/CategoryTag';
 
 interface Testimony {
   id: string; title: string; content: string; category: string;
@@ -87,14 +88,18 @@ export default function TestimoniesScreen() {
               meta={format(new Date(item.createdAt), 'MMM d, yyyy')}
               title={item.title}
               body={item.content}
-              headerRight={item.isFeatured ? (
-                <View accessibilityLabel="Featured" testID={`featured-${item.id}`}>
-                  <Icon source="star" size={18} color="#EAB308" />
+              headerRight={
+                <View style={styles.headerRight}>
+                  {item.isFeatured ? (
+                    <View accessibilityLabel="Featured" testID={`featured-${item.id}`}>
+                      <Icon source="star" size={18} color="#EAB308" />
+                    </View>
+                  ) : null}
+                  <CategoryTag label={item.category} />
                 </View>
-              ) : null}
+              }
               footer={
                 <View style={styles.footer}>
-                  <Text variant="labelSmall" style={{ color: c.textSecondary, letterSpacing: 0.5 }}>{item.category}</Text>
                   {isDraftOfMine && (
                     <View style={styles.draftRow}>
                       <Text variant="bodySmall" style={{ color: c.textSecondary }}>Only you can see this draft</Text>
@@ -150,6 +155,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   list: { paddingBottom: 96 },
   footer: { gap: 8 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   draftRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   fab: { position: 'absolute', bottom: 24, right: 20 },
   modal: { margin: 20, borderRadius: 16, padding: 24, maxHeight: '90%' },
