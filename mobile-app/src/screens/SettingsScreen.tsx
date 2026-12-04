@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, Alert, TouchableOpacity, Switch } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert, TouchableOpacity, Switch, Platform } from 'react-native';
 import { Text, TextInput, Button, Divider, Avatar, Surface, Icon } from 'react-native-paper';
+import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { MoreStackParamList } from '../navigation/AppNavigator';
 import api from '../services/api';
@@ -22,6 +23,20 @@ const ROLE_COLORS: Record<string, string> = {
 
 const ADMIN_ROLES = ['SUPER_ADMIN', 'CHURCH_ADMIN'];
 
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Jun 15, 1990" from YYYY-MM-DD. */
+const formatBirthDate = (yyyyMmDd: string): string => {
+  const [year, month, day] = yyyyMmDd.split('-').map(Number);
+  return `${MONTH_NAMES[month - 1]} ${day}, ${year}`;
+};
+
+/** YYYY-MM-DD from the picker's calendar date (local components, so the chosen day is kept). */
+const toIsoDate = (d: Date): string => {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 type Props = NativeStackScreenProps<MoreStackParamList, 'Settings'>;
 
 export default function SettingsScreen({ navigation }: Props) {
@@ -35,7 +50,11 @@ export default function SettingsScreen({ navigation }: Props) {
   const [lastName, setLastName] = useState(user?.lastName ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [bio, setBio] = useState(user?.bio ?? '');
+  const [birthDate, setBirthDate] = useState(user?.birthDate?.slice(0, 10) ?? '');
+  const [showBirthPicker, setShowBirthPicker] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
+  // Older sessions were stored before the birthday field existed; saving must not clear it for them
+  const birthDateKnown = user?.birthDate !== undefined;
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -52,7 +71,13 @@ export default function SettingsScreen({ navigation }: Props) {
     setLastName(user?.lastName ?? '');
     setPhone(user?.phone ?? '');
     setBio(user?.bio ?? '');
+    setBirthDate(user?.birthDate?.slice(0, 10) ?? '');
   }, [user]);
+
+  const onBirthPicked = (event: DateTimePickerEvent, picked?: Date) => {
+    setShowBirthPicker(Platform.OS === 'ios');
+    if (event.type === 'set' && picked) setBirthDate(toIsoDate(picked));
+  };
 
   const handleSaveProfile = async () => {
     if (!firstName.trim() || !lastName.trim()) { Alert.alert('Error', 'First and last name are required'); return; }
@@ -62,6 +87,7 @@ export default function SettingsScreen({ navigation }: Props) {
         firstName: firstName.trim(), lastName: lastName.trim(),
         // null (not undefined, which axios drops) so emptying a field clears it on the server
         phone: phone.trim() || null, bio: bio.trim() || null,
+        ...(birthDateKnown && { birthDate: birthDate || null }),
       });
       await updateUser(data.data?.user ?? data.data);
       Alert.alert('Saved', 'Your profile has been updated');
@@ -159,6 +185,35 @@ export default function SettingsScreen({ navigation }: Props) {
             style={styles.input} mode="outlined" keyboardType="phone-pad" />
           <TextInput label="Bio (optional)" value={bio} onChangeText={setBio}
             style={styles.input} mode="outlined" multiline numberOfLines={3} />
+          <TouchableOpacity
+            onPress={() => setShowBirthPicker(true)}
+            disabled={!birthDateKnown}
+            accessibilityRole="button"
+            accessibilityLabel="Birthday"
+          >
+            <TextInput label="Birthday" value={birthDate ? formatBirthDate(birthDate) : ''} placeholder="Not set"
+              editable={false} pointerEvents="none" style={styles.input} mode="outlined"
+              right={<TextInput.Icon icon="calendar" />} />
+          </TouchableOpacity>
+          {!birthDateKnown ? (
+            <Text variant="bodySmall" style={[styles.hint, { color: c.textSecondary }]}>
+              Sign out and sign in again to add your birthday.
+            </Text>
+          ) : birthDate ? (
+            <Button mode="text" compact onPress={() => setBirthDate('')} style={styles.clearBirthday}>
+              Remove birthday
+            </Button>
+          ) : null}
+          {showBirthPicker && (
+            <DateTimePicker
+              value={birthDate ? new Date(`${birthDate}T00:00:00`) : new Date(2000, 0, 1)}
+              mode="date"
+              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+              maximumDate={new Date()}
+              minimumDate={new Date(1900, 0, 1)}
+              onChange={onBirthPicked}
+            />
+          )}
           <Button mode="contained" onPress={handleSaveProfile} loading={savingProfile} disabled={savingProfile} style={styles.saveBtn}>
             Save Changes
           </Button>
@@ -269,6 +324,7 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', gap: 12 },
   nameInput: { flex: 1 },
   input: { marginBottom: 12 },
+  clearBirthday: { alignSelf: 'flex-start', marginTop: -8, marginBottom: 8 },
   hint: { marginBottom: 12, marginTop: -8 },
   saveBtn: { marginTop: 4 },
   settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 },

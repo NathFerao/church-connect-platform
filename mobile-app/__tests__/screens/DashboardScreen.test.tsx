@@ -30,7 +30,8 @@ describe('DashboardScreen', () => {
     expect(screen.getByText('Welcome, Jane')).toBeTruthy();
     expect(screen.getByText('Pastor')).toBeTruthy();
     expect(screen.getByText('Grace Chapel')).toBeTruthy(); // shown once, as the header subtitle
-    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(5));
+    // one request per dashboard stat, plus the birthdays request
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(6));
   });
 
   it('shows pagination.total from each list endpoint as the stat counts', async () => {

@@ -6,6 +6,7 @@ import AppShell from '@/components/layout/AppShell';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { useThemeStore } from '@/lib/stores/theme.store';
 import api from '@/lib/api';
+import BirthdayCards from '@/components/dashboard/BirthdayCards';
 import { Bell, Heart, BookOpen, Users, Calendar } from 'lucide-react';
 
 interface Stats {
@@ -95,6 +96,9 @@ export default function Dashboard() {
           </div>
         ))}
       </div>
+
+      {/* Birthdays: profile prompt, today, and the coming week */}
+      <BirthdayCards />
 
       {/* Latest announcement card */}
       <div className="bg-card text-card-foreground rounded-xl shadow-sm border border-border p-5">

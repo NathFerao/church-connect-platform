@@ -79,6 +79,10 @@ model User {
   phone     String?
   avatarUrl String?
   bio       String?
+  // Day of birth (UTC midnight). Shown to the church as day and month only; never as age.
+  birthDate                  DateTime? @db.Date
+  // "Remind me later" on the complete-your-profile prompt
+  birthdayPromptSnoozedUntil DateTime?
 
   googleId  String?  @unique
 

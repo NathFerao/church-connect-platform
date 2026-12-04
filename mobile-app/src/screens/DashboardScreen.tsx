@@ -11,6 +11,7 @@ import SectionHeader from '../components/SectionHeader';
 import ListRow from '../components/ListRow';
 import FeedPost from '../components/FeedPost';
 import Avatar from '../components/Avatar';
+import BirthdayCards from '../components/BirthdayCards';
 
 interface Stats {
   announcements: number;
@@ -32,7 +33,7 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 // Passed by the tab navigator; the latest-announcement link switches to the Announcements tab
-type Props = { navigation?: { navigate: (screen: string) => void } };
+type Props = { navigation?: { navigate: (screen: string, params?: object) => void } };
 
 export default function DashboardScreen({ navigation }: Props) {
   const { user, church } = useAuthStore();
@@ -42,6 +43,7 @@ export default function DashboardScreen({ navigation }: Props) {
   const [latestAnnouncement, setLatestAnnouncement] = useState<LatestAnnouncement | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [birthdayReload, setBirthdayReload] = useState(0);
 
   const fetchStats = async () => {
     // Settled one by one, so a failing endpoint only zeroes its own stat.
@@ -69,6 +71,7 @@ export default function DashboardScreen({ navigation }: Props) {
   const onRefresh = async () => {
     setRefreshing(true);
     await fetchStats();
+    setBirthdayReload((n) => n + 1);
     setRefreshing(false);
   };
 
@@ -122,6 +125,8 @@ export default function DashboardScreen({ navigation }: Props) {
             />
           ))}
         </View>
+
+        <BirthdayCards navigation={navigation} reloadKey={birthdayReload} />
 
         <SectionHeader
           title="Latest"

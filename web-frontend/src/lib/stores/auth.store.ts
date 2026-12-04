@@ -17,6 +17,8 @@ export interface UserMeta {
   role: string;
   churchId: string;
   avatarUrl: string | null;
+  /** YYYY-MM-DD, or null when not set. Undefined for users stored before this field existed. */
+  birthDate?: string | null;
 }
 
 interface AuthState {
