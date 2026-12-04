@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -60,5 +62,44 @@ describe('settings page — birthday', () => {
 
     const [, body] = apiMock.put.mock.calls[0];
     expect(body).not.toHaveProperty('birthDate');
+  });
+
+  it('opens the date picker when the birthday field is clicked', () => {
+    const showPicker = vi.fn();
+    HTMLInputElement.prototype.showPicker = showPicker;
+    try {
+      loginAs('MEMBER', { birthDate: '1990-06-15' });
+      render(<SettingsPage />);
+
+      fireEvent.click(birthDateInput());
+
+      expect(showPicker).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (HTMLInputElement.prototype as { showPicker?: unknown }).showPicker;
+    }
+  });
+
+  it('does not throw when the browser cannot open the picker programmatically', () => {
+    HTMLInputElement.prototype.showPicker = () => {
+      throw new DOMException('User agent blocked it', 'NotAllowedError');
+    };
+    try {
+      loginAs('MEMBER', { birthDate: '1990-06-15' });
+      render(<SettingsPage />);
+
+      expect(() => fireEvent.click(birthDateInput())).not.toThrow();
+    } finally {
+      delete (HTMLInputElement.prototype as { showPicker?: unknown }).showPicker;
+    }
+  });
+});
+
+describe('dark theme — native date control', () => {
+  it('asks the browser to draw native controls (including the calendar icon) in dark colours', () => {
+    // Vitest runs from web-frontend/, so the stylesheet is resolved from there.
+    const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
+    const darkBlock = css.match(/\.dark\s*\{[^}]*\}/)?.[0] ?? '';
+
+    expect(darkBlock).toMatch(/color-scheme:\s*dark/);
   });
 });

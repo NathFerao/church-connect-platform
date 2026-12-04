@@ -255,6 +255,10 @@ export default function SettingsPage() {
                     type="date"
                     value={profileForm.birthDate}
                     onChange={changeProfile}
+                    onClick={(e) => {
+                      // Open the calendar from anywhere in the box, not just the icon. Browsers that block or lack showPicker keep the native behaviour.
+                      try { e.currentTarget.showPicker?.(); } catch { /* blocked by the browser: native icon still works */ }
+                    }}
                     disabled={user?.birthDate === undefined}
                     className={inputCls}
                   />
