@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -93,8 +95,9 @@ describe('settings page — birthday', () => {
 });
 
 describe('dark theme — native date control', () => {
-  it('asks the browser to draw native controls (including the calendar icon) in dark colours', async () => {
-    const css = (await import('@/app/globals.css?raw')).default;
+  it('asks the browser to draw native controls (including the calendar icon) in dark colours', () => {
+    // Vitest runs from web-frontend/, so the stylesheet is resolved from there.
+    const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
     const darkBlock = css.match(/\.dark\s*\{[^}]*\}/)?.[0] ?? '';
 
     expect(darkBlock).toMatch(/color-scheme:\s*dark/);
