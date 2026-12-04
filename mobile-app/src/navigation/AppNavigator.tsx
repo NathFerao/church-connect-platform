@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Icon } from 'react-native-paper';
 import { useAuthStore } from '../stores/auth.store';
@@ -90,9 +90,9 @@ function MoreNavigator() {
   return (
     <MoreStack.Navigator
       screenOptions={{
-        headerStyle: { backgroundColor: c.surface },
+        headerStyle: { backgroundColor: c.background },
         headerTintColor: primary,
-        headerTitleStyle: { color: c.text },
+        headerTitleStyle: { color: c.text, fontWeight: '600' },
         headerShadowVisible: false,
       }}
     >
@@ -144,11 +144,11 @@ function MainTabs() {
         tabBarActiveTintColor: primary,
         tabBarInactiveTintColor: c.textSecondary,
         tabBarStyle: {
-          backgroundColor: c.surface,
-          borderTopColor: isDark ? '#1F2937' : '#E5E7EB',
-          borderTopWidth: 1,
+          backgroundColor: c.background,
+          borderTopColor: c.divider,
+          borderTopWidth: StyleSheet.hairlineWidth,
         },
-        tabBarLabelStyle: { fontSize: 11 },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '500' },
         headerShown: false,
       }}
     >
@@ -220,11 +220,11 @@ export default function AppNavigator() {
   const navTheme = isDark
     ? {
         ...DarkTheme,
-        colors: { ...DarkTheme.colors, background: c.background, card: c.surface, text: c.text, border: '#1F2937', primary, notification: primary },
+        colors: { ...DarkTheme.colors, background: c.background, card: c.surface, text: c.text, border: c.divider, primary, notification: primary },
       }
     : {
         ...DefaultTheme,
-        colors: { ...DefaultTheme.colors, background: c.background, card: c.surface, text: c.text, border: '#E5E7EB', primary, notification: primary },
+        colors: { ...DefaultTheme.colors, background: c.background, card: c.surface, text: c.text, border: c.divider, primary, notification: primary },
       };
 
   return (

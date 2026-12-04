@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView, RefreshControl, Image, TouchableOpacity } from 'react-native';
+import { StyleSheet, ScrollView, RefreshControl, Image, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Card, Text, Avatar } from 'react-native-paper';
+import { Text, Icon } from 'react-native-paper';
 import { useAuthStore } from '../stores/auth.store';
 import { useAppTheme } from '../hooks/useAppTheme';
 import api from '../services/api';
 import { assetUrl } from '../utils/assetUrl';
+import ScreenHeader from '../components/ScreenHeader';
+import SectionHeader from '../components/SectionHeader';
+import ListRow from '../components/ListRow';
+import FeedPost from '../components/FeedPost';
+import Avatar from '../components/Avatar';
 
 interface Stats {
   announcements: number;
@@ -26,17 +31,12 @@ const ROLE_LABELS: Record<string, string> = {
   PASTOR: 'Pastor', LEADER: 'Leader', MEMBER: 'Member',
 };
 
-const ROLE_COLORS: Record<string, string> = {
-  SUPER_ADMIN: '#DC2626', CHURCH_ADMIN: '#7C3AED',
-  PASTOR: '#2563EB', LEADER: '#059669', MEMBER: '#6B7280',
-};
-
 // Passed by the tab navigator; the latest-announcement link switches to the Announcements tab
 type Props = { navigation?: { navigate: (screen: string) => void } };
 
 export default function DashboardScreen({ navigation }: Props) {
   const { user, church } = useAuthStore();
-  const { isDark, c, primary } = useAppTheme();
+  const { c } = useAppTheme();
 
   const [stats, setStats] = useState<Stats>({ announcements: 0, prayers: 0, events: 0, testimonies: 0, members: 0 });
   const [latestAnnouncement, setLatestAnnouncement] = useState<LatestAnnouncement | null>(null);
@@ -72,16 +72,26 @@ export default function DashboardScreen({ navigation }: Props) {
     setRefreshing(false);
   };
 
-  const initials = `${user?.firstName?.[0] ?? ''}${user?.lastName?.[0] ?? ''}`.toUpperCase();
-  const roleColor = ROLE_COLORS[user?.role ?? ''] ?? '#6B7280';
+  const fullName = `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim();
 
-  const statCards = [
-    { label: 'Announcements', value: stats.announcements, icon: '📢', color: '#3B82F6' },
-    { label: 'Prayer Requests', value: stats.prayers, icon: '🙏', color: '#8B5CF6' },
-    { label: 'Events', value: stats.events, icon: '📅', color: '#059669' },
-    { label: 'Testimonies', value: stats.testimonies, icon: '📖', color: '#F59E0B' },
-    { label: 'Members', value: stats.members, icon: '👥', color: '#D97706' },
+  const statRows = [
+    { label: 'Announcements', value: stats.announcements, icon: 'bullhorn-outline' },
+    { label: 'Prayer Requests', value: stats.prayers, icon: 'hands-pray' },
+    { label: 'Events', value: stats.events, icon: 'calendar-blank-outline' },
+    { label: 'Testimonies', value: stats.testimonies, icon: 'book-open-variant' },
+    { label: 'Members', value: stats.members, icon: 'account-group-outline' },
   ];
+
+  const headerRight = church?.logoUrl ? (
+    <Image
+      testID="church-logo"
+      source={{ uri: assetUrl(church.logoUrl)! }}
+      style={styles.churchLogo}
+      resizeMode="contain"
+    />
+  ) : (
+    <Avatar name={fullName || 'Member'} imageUrl={user?.avatarUrl} size={40} />
+  );
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: c.background }]} edges={['top']}>
@@ -90,110 +100,45 @@ export default function DashboardScreen({ navigation }: Props) {
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        {/* Welcome card */}
-        <Card style={[styles.welcomeCard, { backgroundColor: c.surface }]}>
-          <Card.Content>
-            <View style={styles.welcomeRow}>
-              {/* User avatar — photo if available, else initials */}
-              {user?.avatarUrl ? (
-                <Avatar.Image size={52} source={{ uri: user.avatarUrl }} />
-              ) : (
-                <Avatar.Text size={52} label={initials} style={{ backgroundColor: roleColor }} />
-              )}
-              <View style={styles.welcomeText}>
-                <Text variant="headlineSmall" style={[styles.welcomeName, { color: c.text }]}>
-                  Welcome, {user?.firstName}
-                </Text>
-                {church && (
-                  <Text variant="bodyMedium" style={{ color: c.textSecondary }}>
-                    {church.name}
-                  </Text>
-                )}
-                <Text variant="bodySmall" style={[styles.roleTag, { color: roleColor }]}>
-                  {ROLE_LABELS[user?.role ?? ''] ?? user?.role}
-                </Text>
-              </View>
-            </View>
-          </Card.Content>
-        </Card>
+        <ScreenHeader
+          title={`Welcome, ${user?.firstName ?? ''}`}
+          subtitle={church?.name}
+          right={headerRight}
+        />
+        {user?.role ? (
+          <Text variant="bodySmall" style={[styles.role, { color: c.textSecondary }]}>
+            {ROLE_LABELS[user.role] ?? user.role}
+          </Text>
+        ) : null}
 
-        {/* Stats grid */}
-        <Text variant="titleMedium" style={[styles.sectionTitle, { color: c.text }]}>Overview</Text>
-        <View style={styles.statsGrid}>
-          {statCards.map((stat) => (
-            <Card key={stat.label} style={[styles.statCard, { backgroundColor: c.surface }]}>
-              <Card.Content style={styles.statContent}>
-                <Text style={styles.statIcon}>{stat.icon}</Text>
-                <Text variant="headlineMedium" style={[styles.statValue, { color: stat.color }]}>
-                  {stat.value}
-                </Text>
-                <Text variant="bodySmall" style={[styles.statLabel, { color: c.textSecondary }]}>
-                  {stat.label}
-                </Text>
-              </Card.Content>
-            </Card>
+        <SectionHeader title="Overview" />
+        <View>
+          {statRows.map((row) => (
+            <ListRow
+              key={row.label}
+              title={row.label}
+              left={<Icon source={row.icon} size={22} color={c.textSecondary} />}
+              right={<Text variant="titleMedium" style={{ color: c.text, fontWeight: '600' }}>{row.value}</Text>}
+            />
           ))}
         </View>
 
-        {/* Latest announcement */}
-        <Card style={[styles.latestCard, { backgroundColor: c.surface }]}>
-          <Card.Content>
-            <Text variant="labelMedium" style={[styles.latestLabel, { color: c.textSecondary }]}>
-              LATEST ANNOUNCEMENT
-            </Text>
-            {!loaded ? (
-              <Text variant="bodySmall" style={{ color: c.textSecondary }}>Loading…</Text>
-            ) : latestAnnouncement ? (
-              <>
-                <Text variant="titleSmall" style={[styles.latestTitle, { color: c.text }]}>
-                  {latestAnnouncement.title}
-                </Text>
-                <Text variant="bodySmall" style={{ color: c.textSecondary }} numberOfLines={2}>
-                  {latestAnnouncement.content}
-                </Text>
-                <TouchableOpacity onPress={() => navigation?.navigate('Announcements')} accessibilityRole="link">
-                  <Text variant="bodySmall" style={[styles.latestLink, { color: primary }]}>
-                    View all announcements →
-                  </Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              <Text variant="bodySmall" style={{ color: c.textSecondary }}>No announcements yet.</Text>
-            )}
-          </Card.Content>
-        </Card>
-
-        {/* Church card — logo + branding colours */}
-        {church && (
-          <Card style={[styles.churchCard, { backgroundColor: c.surface }]}>
-            <Card.Content>
-              <View style={styles.churchRow}>
-                {/* Church logo if available */}
-                {church.logoUrl ? (
-                  <Image
-                    testID="church-logo"
-                    source={{ uri: assetUrl(church.logoUrl)! }}
-                    style={styles.churchLogo}
-                    resizeMode="contain"
-                  />
-                ) : (
-                  <View style={styles.churchLogoPlaceholder}>
-                    <View style={[styles.colorDot, { backgroundColor: church.primaryColor }]} />
-                    <View style={[styles.colorDot, { backgroundColor: church.secondaryColor, marginLeft: -6 }]} />
-                  </View>
-                )}
-                <View style={styles.churchInfo}>
-                  <Text variant="bodyMedium" style={[styles.churchCardName, { color: c.text }]}>
-                    {church.name}
-                  </Text>
-                  <View style={styles.swatchRow}>
-                    <View style={[styles.miniSwatch, { backgroundColor: church.primaryColor }]} />
-                    <View style={[styles.miniSwatch, { backgroundColor: church.secondaryColor }]} />
-                  </View>
-                </View>
-              </View>
-            </Card.Content>
-          </Card>
+        <SectionHeader
+          title="Latest"
+          actionLabel={latestAnnouncement ? 'View all announcements →' : undefined}
+          onActionPress={() => navigation?.navigate('Announcements')}
+        />
+        {!loaded ? (
+          <Text variant="bodyMedium" style={[styles.muted, { color: c.textSecondary }]}>Loading…</Text>
+        ) : latestAnnouncement ? (
+          <FeedPost
+            authorName={church?.name ?? 'Church'}
+            meta="Announcement"
+            title={latestAnnouncement.title}
+            body={latestAnnouncement.content}
+          />
+        ) : (
+          <Text variant="bodyMedium" style={[styles.muted, { color: c.textSecondary }]}>No announcements yet.</Text>
         )}
       </ScrollView>
     </SafeAreaView>
@@ -202,30 +147,8 @@ export default function DashboardScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  content: { padding: 16, paddingBottom: 32 },
-  welcomeCard: { marginBottom: 20, borderRadius: 14 },
-  welcomeRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  welcomeText: { flex: 1 },
-  welcomeName: { fontWeight: 'bold' },
-  roleTag: { marginTop: 2, fontWeight: '600' },
-  sectionTitle: { fontWeight: 'bold', marginBottom: 12 },
-  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 20 },
-  statCard: { borderRadius: 12, width: '47%' },
-  statContent: { alignItems: 'center', paddingVertical: 8 },
-  statIcon: { fontSize: 24, marginBottom: 4 },
-  statValue: { fontWeight: 'bold' },
-  statLabel: { marginTop: 2, textAlign: 'center' },
-  latestCard: { borderRadius: 12, marginBottom: 20 },
-  latestLabel: { fontWeight: '600', letterSpacing: 0.5, marginBottom: 8 },
-  latestTitle: { fontWeight: 'bold', marginBottom: 4 },
-  latestLink: { marginTop: 8, fontWeight: '600' },
-  churchCard: { borderRadius: 12 },
-  churchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  churchLogo: { width: 44, height: 44, borderRadius: 8 },
-  churchLogoPlaceholder: { flexDirection: 'row', alignItems: 'center' },
-  colorDot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: 'white' },
-  churchInfo: { flex: 1 },
-  churchCardName: { fontWeight: '500', marginBottom: 4 },
-  swatchRow: { flexDirection: 'row', gap: 6 },
-  miniSwatch: { width: 14, height: 14, borderRadius: 7 },
+  content: { paddingBottom: 32 },
+  role: { paddingHorizontal: 16, marginTop: -4, marginBottom: 4 },
+  muted: { paddingHorizontal: 16 },
+  churchLogo: { width: 40, height: 40, borderRadius: 8 },
 });

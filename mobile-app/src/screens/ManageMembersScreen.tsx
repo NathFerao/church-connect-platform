@@ -207,7 +207,7 @@ export default function ManageMembersScreen() {
     );
   }
 
-  const borderColor = isDark ? '#374151' : '#E5E7EB';
+  const borderColor = c.divider;
 
   const renderMember = ({ item }: { item: Member }) => {
     const locked = isLastActiveAdmin(item);

@@ -39,7 +39,9 @@ describe('PrayersScreen', () => {
     expect(screen.getByText('Surgery on Friday')).toBeTruthy();
     expect(screen.getByText('HEALING')).toBeTruthy();
     expect(screen.getByText('4')).toBeTruthy();
-    expect(screen.getByText(/Sam Green • Apr 5/)).toBeTruthy();
+    // Feed-style header: name on one line, date on the next
+    expect(screen.getByText('Sam Green')).toBeTruthy();
+    expect(screen.getByText('Apr 5')).toBeTruthy();
   });
 
   it('shows the empty state', async () => {

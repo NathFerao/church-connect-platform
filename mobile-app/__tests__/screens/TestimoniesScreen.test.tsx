@@ -35,7 +35,9 @@ describe('TestimoniesScreen', () => {
     expect(api.get).toHaveBeenCalledWith('/testimonies?limit=20&page=1');
     expect(screen.getByText('Walking again after months')).toBeTruthy();
     expect(screen.getByText('HEALING')).toBeTruthy();
-    expect(screen.getByText(/Ann Lee • Feb 10, 2026/)).toBeTruthy();
+    // Feed-style header: author on one line, date on the next
+    expect(screen.getByText('Ann Lee')).toBeTruthy();
+    expect(screen.getByText('Feb 10, 2026')).toBeTruthy();
   });
 
   it('shows the empty state', async () => {

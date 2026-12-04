@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  Card, Text, Chip, FAB, Portal, Modal, TextInput,
+  Text, FAB, Portal, Modal, TextInput,
   Button, Divider, ActivityIndicator, IconButton,
 } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -18,6 +18,9 @@ import { useAppTheme } from '../hooks/useAppTheme';
 import { useAuthStore } from '../stores/auth.store';
 import { usePaginatedList } from '../hooks/usePaginatedList';
 import ListFooterSpinner from '../components/ListFooterSpinner';
+import ScreenHeader from '../components/ScreenHeader';
+import SectionHeader from '../components/SectionHeader';
+import EmptyState from '../components/EmptyState';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -38,12 +41,6 @@ type EventType =
 type RecurrenceType = 'none' | 'weekly' | 'custom';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-
-const EVENT_TYPE_COLORS: Record<string, string> = {
-  SERVICE: '#4F46E5', PRAYER_MEETING: '#7C3AED', BIBLE_STUDY: '#2563EB',
-  YOUTH_EVENT: '#DB2777', CONFERENCE: '#D97706', WORKSHOP: '#059669',
-  OUTREACH: '#DC2626', SOCIAL: '#0891B2', OTHER: '#6B7280',
-};
 
 const EVENT_TYPES: EventType[] = [
   'SERVICE', 'PRAYER_MEETING', 'BIBLE_STUDY', 'YOUTH_EVENT',
@@ -99,7 +96,7 @@ function groupByMonth(events: Event[]) {
 
 export default function EventsScreen() {
   const { user } = useAuthStore();
-  const { isDark, c, primary } = useAppTheme();
+  const { c, primary } = useAppTheme();
 
   const userRole: string = user?.role ?? '';
   const canCreate = CREATOR_ROLES.includes(userRole);
@@ -292,78 +289,69 @@ export default function EventsScreen() {
     }
   };
 
-  // ── Render event card ─────────────────────────────────────────────────────
+  // ── Render event row ──────────────────────────────────────────────────────
 
   const renderEvent = ({ item }: { item: Event }) => {
     const registered = isRegistered(item);
     const full = isFull(item);
     const busy = registeringId === item.id;
-    const typeColor = EVENT_TYPE_COLORS[item.type] ?? '#6B7280';
     const regCount = getRegCount(item);
 
     return (
-      <TouchableOpacity onLongPress={() => canCreate && handleDelete(item)} activeOpacity={0.85}>
-        <Card style={[styles.eventCard, { backgroundColor: c.surface }]}>
-          <View style={[styles.typeBar, { backgroundColor: typeColor }]} />
-          <Card.Content style={styles.eventContent}>
-            <View style={styles.dateBlock}>
-              <Text style={[styles.dateMonth, { color: c.textSecondary }]}>
-                {format(new Date(item.startTime), 'MMM').toUpperCase()}
-              </Text>
-              <Text style={[styles.dateDay, { color: c.text }]}>
-                {format(new Date(item.startTime), 'd')}
-              </Text>
-            </View>
+      <TouchableOpacity testID="card" onLongPress={() => canCreate && handleDelete(item)} activeOpacity={0.85}
+        style={[styles.row, { borderBottomColor: c.divider }]}>
+        <View style={styles.dateBlock}>
+          <Text style={[styles.dateMonth, { color: primary }]}>
+            {format(new Date(item.startTime), 'MMM').toUpperCase()}
+          </Text>
+          <Text style={[styles.dateDay, { color: c.text }]}>
+            {format(new Date(item.startTime), 'd')}
+          </Text>
+        </View>
 
-            <View style={styles.eventDetails}>
-              <View style={styles.eventTitleRow}>
-                <Text variant="titleSmall" style={[styles.eventTitle, { color: c.text }]} numberOfLines={2}>
-                  {item.title}
-                </Text>
-                {item.recurrenceGroupId && (
-                  <Chip compact style={styles.recurChip} textStyle={styles.recurChipText}>Recurring</Chip>
-                )}
-                {canCreate && (
-                  <IconButton icon="pencil" size={16} iconColor={c.textSecondary}
-                    style={styles.editBtn} onPress={() => openEdit(item)}
-                    accessibilityLabel={`Edit ${item.title}`} testID={`edit-event-${item.id}`} />
-                )}
-              </View>
-              <Chip compact textStyle={{ color: 'white', fontSize: 10 }}
-                style={{ backgroundColor: typeColor, alignSelf: 'flex-start', marginBottom: 4 }}>
-                {TYPE_LABELS[item.type] ?? item.type}
-              </Chip>
-              <Text variant="bodySmall" style={[styles.eventMeta, { color: c.textSecondary }]}>
-                {item.isAllDay
-                  ? 'All day'
-                  : `${format(new Date(item.startTime), 'h:mm a')} – ${format(new Date(item.endTime), 'h:mm a')}`}
-              </Text>
-              {item.location ? (
-                <Text variant="bodySmall" style={[styles.eventMeta, { color: c.textSecondary }]}>
-                  📍 {item.location}
-                </Text>
-              ) : null}
-              {item.maxCapacity !== null && (
-                <Text variant="bodySmall"
-                  style={[styles.eventMeta, { color: full ? '#EF4444' : c.textSecondary }, full && styles.fullText]}>
-                  {regCount}/{item.maxCapacity} spots{full ? ' · FULL' : ''}
-                </Text>
-              )}
-            </View>
+        <View style={styles.details}>
+          <Text variant="titleSmall" style={[styles.eventTitle, { color: c.text }]} numberOfLines={2}>
+            {item.title}
+          </Text>
+          <View style={styles.metaRow}>
+            <Text variant="bodySmall" style={{ color: c.textSecondary }}>{TYPE_LABELS[item.type] ?? item.type}</Text>
+            {item.recurrenceGroupId && (
+              <Text variant="bodySmall" style={{ color: c.textSecondary }}>Recurring</Text>
+            )}
+          </View>
+          <Text variant="bodySmall" style={{ color: c.textSecondary }}>
+            {item.isAllDay
+              ? 'All day'
+              : `${format(new Date(item.startTime), 'h:mm a')} – ${format(new Date(item.endTime), 'h:mm a')}`}
+          </Text>
+          {item.location ? (
+            <Text variant="bodySmall" style={{ color: c.textSecondary }}>{item.location}</Text>
+          ) : null}
+          {item.maxCapacity !== null && (
+            <Text variant="bodySmall" style={{ color: full ? '#DC2626' : c.textSecondary, fontWeight: full ? '600' : '400' }}>
+              {regCount}/{item.maxCapacity} spots{full ? ' · FULL' : ''}
+            </Text>
+          )}
+        </View>
 
-            <Button
-              mode={registered ? 'outlined' : 'contained'}
-              compact
-              onPress={() => handleRegister(item)}
-              disabled={busy || (!registered && full)}
-              loading={busy}
-              style={styles.regButton}
-              labelStyle={styles.regButtonLabel}
-            >
-              {full && !registered ? 'Full' : registered ? 'Leave' : 'Register'}
-            </Button>
-          </Card.Content>
-        </Card>
+        <View style={styles.actions}>
+          {canCreate && (
+            <IconButton icon="pencil" size={18} iconColor={c.textSecondary}
+              style={styles.editBtn} onPress={() => openEdit(item)}
+              accessibilityLabel={`Edit ${item.title}`} testID={`edit-event-${item.id}`} />
+          )}
+          <Button
+            mode={registered ? 'outlined' : 'contained'}
+            compact
+            onPress={() => handleRegister(item)}
+            disabled={busy || (!registered && full)}
+            loading={busy}
+            style={styles.regButton}
+            labelStyle={styles.regButtonLabel}
+          >
+            {full && !registered ? 'Full' : registered ? 'Leave' : 'Register'}
+          </Button>
+        </View>
       </TouchableOpacity>
     );
   };
@@ -389,8 +377,6 @@ export default function EventsScreen() {
     );
   }
 
-  const borderColor = isDark ? '#374151' : '#D1D5DB';
-
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: c.background }]} edges={['top']}>
       <FlatList
@@ -403,19 +389,14 @@ export default function EventsScreen() {
         ListFooterComponent={<ListFooterSpinner visible={list.loadingMore} />}
         renderItem={({ item }) =>
           typeof item === 'string' ? (
-            <Text variant="titleMedium"
-              style={[styles.monthHeader, { color: primary, borderBottomColor: `${primary}30` }]}>
-              {item}
-            </Text>
+            <SectionHeader title={item} />
           ) : (
             renderEvent({ item })
           )
         }
-        ListHeaderComponent={
-          <Text variant="headlineSmall" style={[styles.heading, { color: c.text }]}>Events</Text>
-        }
+        ListHeaderComponent={<ScreenHeader title="Events" />}
         ListEmptyComponent={
-          <Text style={[styles.empty, { color: c.textSecondary }]}>No events found</Text>
+          <EmptyState icon="calendar-blank-outline" message="No events found" />
         }
       />
 
@@ -427,7 +408,7 @@ export default function EventsScreen() {
       {/* ─── Create Modal ─── */}
       <Portal>
         <Modal visible={createVisible} onDismiss={closeModal}
-          contentContainerStyle={[styles.modal, { backgroundColor: c.surface }]}>
+          contentContainerStyle={[styles.modal, { backgroundColor: c.background }]}>
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <Text variant="titleLarge" style={[styles.modalTitle, { color: c.text }]}>
               {editingEvent ? 'Edit Event' : 'Create Event'}
@@ -446,19 +427,17 @@ export default function EventsScreen() {
             {/* Event type */}
             <Text variant="labelMedium" style={[styles.fieldLabel, { color: c.textSecondary }]}>Event Type</Text>
             <TouchableOpacity
-              style={[styles.typeSelectorBtn, { borderColor, backgroundColor: c.surface }]}
+              style={[styles.typeSelectorBtn, { borderColor: c.divider }]}
               onPress={() => setShowTypePicker((v) => !v)}>
-              <View style={[styles.typeColorDot, { backgroundColor: EVENT_TYPE_COLORS[eventType] }]} />
               <Text style={{ color: c.text }}>{TYPE_LABELS[eventType]}</Text>
             </TouchableOpacity>
             {showTypePicker && (
               <View style={styles.typeGrid}>
                 {EVENT_TYPES.map((t) => (
                   <TouchableOpacity key={t}
-                    style={[styles.typeOption, { borderColor }, eventType === t && styles.typeOptionSelected]}
+                    style={[styles.typeOption, { borderColor: c.divider }, eventType === t && { borderColor: primary }]}
                     onPress={() => { setEventType(t); setShowTypePicker(false); }}>
-                    <View style={[styles.typeColorDot, { backgroundColor: EVENT_TYPE_COLORS[t] }]} />
-                    <Text style={[styles.typeOptionText, { color: c.text }]}>{TYPE_LABELS[t]}</Text>
+                    <Text style={[styles.typeOptionText, { color: eventType === t ? primary : c.text }]}>{TYPE_LABELS[t]}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -525,10 +504,10 @@ export default function EventsScreen() {
             <View style={styles.recurrenceRow}>
               {(['none', 'weekly', 'custom'] as RecurrenceType[]).map((type) => (
                 <TouchableOpacity key={type}
-                  style={[styles.recurrenceBtn, { borderColor }, recurrenceType === type && [styles.recurrenceBtnActive, { borderColor: primary, backgroundColor: `${primary}10` }]]}
+                  style={[styles.recurrenceBtn, { borderColor: c.divider }, recurrenceType === type && { borderColor: primary }]}
                   onPress={() => setRecurrenceType(type)}>
-                  <Text style={[styles.recurrenceBtnText, { color: c.textSecondary },
-                    recurrenceType === type && { color: primary, fontWeight: '600' }]}>
+                  <Text style={[styles.recurrenceBtnText, { color: recurrenceType === type ? primary : c.textSecondary },
+                    recurrenceType === type && { fontWeight: '600' }]}>
                     {type === 'none' ? 'No repeat' : type === 'weekly' ? 'Weekly' : 'Custom'}
                   </Text>
                 </TouchableOpacity>
@@ -541,7 +520,7 @@ export default function EventsScreen() {
                 <View style={styles.daysRow}>
                   {DAYS.map((day, i) => (
                     <TouchableOpacity key={i}
-                      style={[styles.dayBtn, { borderColor }, weekDays.includes(i) && { backgroundColor: primary, borderColor: primary }]}
+                      style={[styles.dayBtn, { borderColor: c.divider }, weekDays.includes(i) && { backgroundColor: primary, borderColor: primary }]}
                       onPress={() => toggleWeekDay(i)}>
                       <Text style={[styles.dayBtnText, { color: c.textSecondary },
                         weekDays.includes(i) && { color: 'white', fontWeight: '600' }]}>
@@ -616,43 +595,32 @@ export default function EventsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  list: { padding: 16, paddingBottom: 80 },
-  heading: { fontWeight: 'bold', marginBottom: 12 },
-  monthHeader: { fontWeight: '700', marginTop: 20, marginBottom: 8, paddingBottom: 4, borderBottomWidth: 1 },
-  empty: { textAlign: 'center', marginTop: 48 },
-  eventCard: { marginBottom: 10, overflow: 'hidden' },
-  typeBar: { height: 4, width: '100%' },
-  editBtn: { margin: 0, marginLeft: 'auto' },
-  eventContent: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: 10, gap: 10 },
+  list: { paddingBottom: 96 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 16, paddingVertical: 14, gap: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   dateBlock: { alignItems: 'center', minWidth: 40, paddingTop: 2 },
-  dateMonth: { fontSize: 10, fontWeight: '600' },
-  dateDay: { fontSize: 22, fontWeight: 'bold', lineHeight: 26 },
-  eventDetails: { flex: 1 },
-  eventTitleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginBottom: 4 },
-  eventTitle: { fontWeight: 'bold', flex: 1 },
-  recurChip: { backgroundColor: '#E0E7FF', height: 20 },
-  recurChipText: { fontSize: 9, color: '#4F46E5' },
-  eventMeta: { fontSize: 12, marginTop: 2 },
-  fullText: { fontWeight: '600' },
-  regButton: { alignSelf: 'center', minWidth: 80 },
-  regButtonLabel: { fontSize: 11 },
-  fab: { position: 'absolute', bottom: 24, right: 24 },
+  dateMonth: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
+  dateDay: { fontSize: 22, fontWeight: '700', lineHeight: 26 },
+  details: { flex: 1, gap: 2 },
+  eventTitle: { fontWeight: '600', marginBottom: 2 },
+  metaRow: { flexDirection: 'row', gap: 8 },
+  actions: { alignItems: 'flex-end', gap: 4 },
+  editBtn: { margin: 0 },
+  regButton: { minWidth: 84 },
+  regButtonLabel: { fontSize: 12 },
+  fab: { position: 'absolute', bottom: 24, right: 20 },
   modal: { margin: 16, borderRadius: 16, padding: 24, maxHeight: '92%' },
-  modalTitle: { fontWeight: 'bold', marginBottom: 20 },
+  modalTitle: { fontWeight: '700', marginBottom: 20 },
   input: { marginBottom: 12 },
   fieldLabel: { marginBottom: 6, marginTop: 4 },
-  typeSelectorBtn: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 8, padding: 12, marginBottom: 8, gap: 10 },
-  typeColorDot: { width: 12, height: 12, borderRadius: 6 },
+  typeSelectorBtn: { borderWidth: 1, borderRadius: 8, padding: 12, marginBottom: 8 },
   typeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
-  typeOption: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, gap: 6 },
-  typeOptionSelected: { borderColor: '#4F46E5', backgroundColor: '#4F46E510' },
+  typeOption: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
   typeOptionText: { fontSize: 12 },
   dateRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   dateBtn: { flex: 1 },
   toggleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8, marginBottom: 8 },
   recurrenceRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   recurrenceBtn: { flex: 1, borderWidth: 1, borderRadius: 8, paddingVertical: 8, alignItems: 'center' },
-  recurrenceBtnActive: {},
   recurrenceBtnText: { fontSize: 12 },
   weeklySection: { marginBottom: 8 },
   daysRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },

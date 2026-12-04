@@ -4,11 +4,14 @@ import {
   KeyboardAvoidingView, Platform, ScrollView, Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Card, Text, Chip, IconButton, FAB, Portal, Modal, TextInput, Button, SegmentedButtons } from 'react-native-paper';
+import { Text, IconButton, FAB, Portal, Modal, TextInput, Button, SegmentedButtons } from 'react-native-paper';
 import api from '../services/api';
 import { useAppTheme } from '../hooks/useAppTheme';
 import { usePaginatedList } from '../hooks/usePaginatedList';
 import ListFooterSpinner from '../components/ListFooterSpinner';
+import ScreenHeader from '../components/ScreenHeader';
+import EmptyState from '../components/EmptyState';
+import FeedPost from '../components/FeedPost';
 import { format } from 'date-fns';
 
 interface PrayerRequest {
@@ -29,11 +32,6 @@ const CATEGORY_OPTIONS = [
   { value: 'FINANCES', label: 'Finances' }, { value: 'GUIDANCE', label: 'Guidance' },
   { value: 'THANKSGIVING', label: 'Thanks' }, { value: 'OTHER', label: 'Other' },
 ];
-
-const CATEGORY_COLORS: Record<string, string> = {
-  HEALING: '#10B981', FAMILY: '#3B82F6', FINANCES: '#F59E0B',
-  GUIDANCE: '#8B5CF6', THANKSGIVING: '#EC4899', OTHER: '#6B7280',
-};
 
 export default function PrayersScreen() {
   const { c, primary } = useAppTheme();
@@ -95,46 +93,41 @@ export default function PrayersScreen() {
         onEndReached={list.loadMore}
         onEndReachedThreshold={0.5}
         ListFooterComponent={<ListFooterSpinner visible={list.loadingMore} />}
-        ListHeaderComponent={
-          <Text variant="headlineSmall" style={[styles.heading, { color: c.text }]}>Prayer Requests</Text>
-        }
+        ListHeaderComponent={<ScreenHeader title="Prayer Requests" />}
         renderItem={({ item }) => {
           const prayed = item.hasPrayed === true;
-          const catColor = CATEGORY_COLORS[item.category] ?? '#6B7280';
+          const author = item.isAnonymous || !item.requester
+            ? 'Anonymous'
+            : `${item.requester.firstName} ${item.requester.lastName}`;
           return (
-            <Card style={[styles.card, { backgroundColor: c.surface }]}>
-              <Card.Content>
-                <View style={styles.header}>
-                  <Text variant="titleMedium" style={[styles.cardTitle, { color: c.text }]}>{item.title}</Text>
-                  <View style={styles.prayButton}>
+            <FeedPost
+              testID="card"
+              authorName={author}
+              meta={format(new Date(item.createdAt), 'MMM d')}
+              title={item.title}
+              body={item.description}
+              footer={
+                <View style={styles.footer}>
+                  <View style={styles.prayRow}>
                     <IconButton icon={prayed ? 'heart' : 'heart-outline'}
-                      iconColor={prayed ? '#EF4444' : c.textSecondary}
-                      size={20} onPress={() => togglePray(item)} />
-                    <Text variant="bodySmall" style={{ color: c.textSecondary }}>{item._count.prayers}</Text>
+                      iconColor={prayed ? primary : c.textSecondary}
+                      size={20} onPress={() => togglePray(item)} style={styles.prayIcon} />
+                    <Text variant="bodyMedium" style={{ color: c.textSecondary }}>{item._count.prayers}</Text>
                   </View>
+                  <Text variant="labelSmall" style={{ color: c.textSecondary, letterSpacing: 0.5 }}>{item.category}</Text>
                 </View>
-                <Chip compact textStyle={{ color: 'white', fontSize: 10 }}
-                  style={[styles.chip, { backgroundColor: catColor }]}>
-                  {item.category}
-                </Chip>
-                <Text variant="bodyMedium" style={[styles.description, { color: c.textSecondary }]}>{item.description}</Text>
-                <Text variant="bodySmall" style={{ color: c.textSecondary, fontSize: 12 }}>
-                  {item.isAnonymous || !item.requester
-                    ? 'Anonymous'
-                    : `${item.requester.firstName} ${item.requester.lastName}`} • {format(new Date(item.createdAt), 'MMM d')}
-                </Text>
-              </Card.Content>
-            </Card>
+              }
+            />
           );
         }}
-        ListEmptyComponent={!loading ? <Text style={[styles.empty, { color: c.textSecondary }]}>No prayer requests yet</Text> : null}
+        ListEmptyComponent={!loading ? <EmptyState icon="hands-pray" message="No prayer requests yet" /> : null}
       />
 
       <FAB icon="plus" style={[styles.fab, { backgroundColor: primary }]} onPress={openModal} />
 
       <Portal>
         <Modal visible={modalVisible} onDismiss={() => setModalVisible(false)}
-          contentContainerStyle={[styles.modal, { backgroundColor: c.surface }]}>
+          contentContainerStyle={[styles.modal, { backgroundColor: c.background }]}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView showsVerticalScrollIndicator={false}>
               <Text variant="titleLarge" style={[styles.modalTitle, { color: c.text }]}>Submit Prayer Request</Text>
@@ -168,18 +161,13 @@ export default function PrayersScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  list: { padding: 16, paddingBottom: 80 },
-  heading: { fontWeight: 'bold', marginBottom: 16 },
-  card: { marginBottom: 12 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
-  cardTitle: { flex: 1, fontWeight: 'bold' },
-  prayButton: { flexDirection: 'row', alignItems: 'center' },
-  chip: { alignSelf: 'flex-start', marginBottom: 8 },
-  description: { marginBottom: 8 },
-  empty: { textAlign: 'center', marginTop: 32 },
-  fab: { position: 'absolute', bottom: 24, right: 24 },
+  list: { paddingBottom: 96 },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  prayRow: { flexDirection: 'row', alignItems: 'center' },
+  prayIcon: { margin: 0 },
+  fab: { position: 'absolute', bottom: 24, right: 20 },
   modal: { margin: 20, borderRadius: 16, padding: 24, maxHeight: '90%' },
-  modalTitle: { fontWeight: 'bold', marginBottom: 20 },
+  modalTitle: { fontWeight: '700', marginBottom: 20 },
   input: { marginBottom: 16 },
   fieldLabel: { marginBottom: 8 },
   segmented: { marginBottom: 8 },

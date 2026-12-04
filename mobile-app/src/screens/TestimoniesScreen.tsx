@@ -4,13 +4,16 @@ import {
   KeyboardAvoidingView, Platform, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Card, Text, Chip, FAB, Portal, Modal, TextInput, Button, SegmentedButtons, Icon } from 'react-native-paper';
+import { Text, FAB, Portal, Modal, TextInput, Button, SegmentedButtons, Icon } from 'react-native-paper';
 import { format } from 'date-fns';
 import api from '../services/api';
 import { useAppTheme } from '../hooks/useAppTheme';
 import { useAuthStore } from '../stores/auth.store';
 import { usePaginatedList } from '../hooks/usePaginatedList';
 import ListFooterSpinner from '../components/ListFooterSpinner';
+import ScreenHeader from '../components/ScreenHeader';
+import EmptyState from '../components/EmptyState';
+import FeedPost from '../components/FeedPost';
 
 interface Testimony {
   id: string; title: string; content: string; category: string;
@@ -20,11 +23,6 @@ interface Testimony {
 }
 
 type Category = 'SALVATION' | 'HEALING' | 'PROVISION' | 'RELATIONSHIPS' | 'OTHER';
-
-const CATEGORY_COLORS: Record<Category, string> = {
-  SALVATION: '#8B5CF6', HEALING: '#10B981', PROVISION: '#F59E0B',
-  RELATIONSHIPS: '#EC4899', OTHER: '#6B7280',
-};
 
 const CATEGORY_OPTIONS = [
   { value: 'SALVATION', label: 'Salvation' }, { value: 'HEALING', label: 'Healing' },
@@ -80,47 +78,40 @@ export default function TestimoniesScreen() {
         onEndReached={list.loadMore}
         onEndReachedThreshold={0.5}
         ListFooterComponent={<ListFooterSpinner visible={list.loadingMore} />}
-        ListHeaderComponent={
-          <Text variant="headlineSmall" style={[styles.heading, { color: c.text }]}>Testimonies</Text>
-        }
-        renderItem={({ item }) => (
-          <Card style={[styles.card, { backgroundColor: c.surface }]}>
-            <Card.Content>
-              <View style={styles.cardHeader}>
-                <Text variant="titleMedium" style={[styles.cardTitle, { color: c.text }]} numberOfLines={2}>
-                  {item.title}
-                </Text>
-                {item.isFeatured && (
-                  <View accessibilityLabel="Featured" testID={`featured-${item.id}`} style={styles.featured}>
-                    <Icon source="star" size={18} color="#EAB308" />
-                  </View>
-                )}
-                <Chip compact textStyle={{ color: 'white', fontSize: 10 }}
-                  style={{ backgroundColor: CATEGORY_COLORS[item.category as Category] ?? '#6B7280' }}>
-                  {item.category}
-                </Chip>
-              </View>
-              <Text variant="bodyMedium" style={[styles.excerpt, { color: c.textSecondary }]} numberOfLines={3}>
-                {item.content}
-              </Text>
-              <Text variant="bodySmall" style={{ color: c.textSecondary, fontSize: 12 }}>
-                {item.author.firstName} {item.author.lastName} • {format(new Date(item.createdAt), 'MMM d, yyyy')}
-              </Text>
-              {item.isPublished === false && (item.authorId ?? item.author.id) === user?.id && (
-                <View style={styles.draftRow}>
-                  <Text variant="bodySmall" style={{ color: c.textSecondary }}>Only you can see this draft</Text>
-                  <Button mode="outlined" compact icon="send" textColor={primary}
-                    onPress={() => handlePublish(item.id)}
-                    loading={publishingId === item.id} disabled={publishingId === item.id}>
-                    Publish
-                  </Button>
+        ListHeaderComponent={<ScreenHeader title="Testimonies" />}
+        renderItem={({ item }) => {
+          const isDraftOfMine = item.isPublished === false && (item.authorId ?? item.author.id) === user?.id;
+          return (
+            <FeedPost
+              authorName={`${item.author.firstName} ${item.author.lastName}`}
+              meta={format(new Date(item.createdAt), 'MMM d, yyyy')}
+              title={item.title}
+              body={item.content}
+              headerRight={item.isFeatured ? (
+                <View accessibilityLabel="Featured" testID={`featured-${item.id}`}>
+                  <Icon source="star" size={18} color="#EAB308" />
                 </View>
-              )}
-            </Card.Content>
-          </Card>
-        )}
+              ) : null}
+              footer={
+                <View style={styles.footer}>
+                  <Text variant="labelSmall" style={{ color: c.textSecondary, letterSpacing: 0.5 }}>{item.category}</Text>
+                  {isDraftOfMine && (
+                    <View style={styles.draftRow}>
+                      <Text variant="bodySmall" style={{ color: c.textSecondary }}>Only you can see this draft</Text>
+                      <Button mode="outlined" compact icon="send" textColor={primary}
+                        onPress={() => handlePublish(item.id)}
+                        loading={publishingId === item.id} disabled={publishingId === item.id}>
+                        Publish
+                      </Button>
+                    </View>
+                  )}
+                </View>
+              }
+            />
+          );
+        }}
         ListEmptyComponent={!loading ? (
-          <Text style={[styles.empty, { color: c.textSecondary }]}>No testimonies yet. Be the first to share!</Text>
+          <EmptyState icon="book-open-variant" message="No testimonies yet. Be the first to share!" />
         ) : null}
       />
 
@@ -128,7 +119,7 @@ export default function TestimoniesScreen() {
 
       <Portal>
         <Modal visible={modalVisible} onDismiss={() => setModalVisible(false)}
-          contentContainerStyle={[styles.modal, { backgroundColor: c.surface }]}>
+          contentContainerStyle={[styles.modal, { backgroundColor: c.background }]}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView showsVerticalScrollIndicator={false}>
               <Text variant="titleLarge" style={[styles.modalTitle, { color: c.text }]}>Share Your Testimony</Text>
@@ -157,18 +148,12 @@ export default function TestimoniesScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  list: { padding: 16, paddingBottom: 80 },
-  heading: { fontWeight: 'bold', marginBottom: 16 },
-  card: { marginBottom: 12 },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8, gap: 8 },
-  cardTitle: { flex: 1, fontWeight: 'bold' },
-  featured: { paddingTop: 2 },
-  excerpt: { marginBottom: 8, lineHeight: 20 },
-  draftRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, gap: 8 },
-  empty: { textAlign: 'center', marginTop: 48 },
-  fab: { position: 'absolute', bottom: 24, right: 24 },
+  list: { paddingBottom: 96 },
+  footer: { gap: 8 },
+  draftRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  fab: { position: 'absolute', bottom: 24, right: 20 },
   modal: { margin: 20, borderRadius: 16, padding: 24, maxHeight: '90%' },
-  modalTitle: { fontWeight: 'bold', marginBottom: 20 },
+  modalTitle: { fontWeight: '700', marginBottom: 20 },
   input: { marginBottom: 16 },
   categoryLabel: { marginBottom: 8 },
   segmented: { marginBottom: 8 },
