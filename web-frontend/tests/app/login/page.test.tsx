@@ -59,6 +59,7 @@ describe('login page', () => {
       role: 'PASTOR',
       churchId: 'c1',
       avatarUrl: null,
+      birthDate: null,
     });
     expect(s.church).toEqual(apiUser.church);
     expect(s.isLoading).toBe(false);

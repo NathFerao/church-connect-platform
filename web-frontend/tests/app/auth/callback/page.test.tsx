@@ -44,6 +44,7 @@ describe('auth/callback page', () => {
       role: 'MEMBER',
       churchId: 'c9',
       avatarUrl: 'https://lh3.googleusercontent.com/a.png',
+      birthDate: null,
     });
     // missing colours fall back to defaults
     expect(s.church).toEqual({

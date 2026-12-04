@@ -36,7 +36,7 @@ describe('church logo URLs', () => {
 
     expect(logoUri()).toBe(`${API_ORIGIN}${LOGO_PATH}`);
     expect(logoUri()).toMatch(/^https?:\/\/[^/]+\/uploads\/logos\/grace\.png$/);
-    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(5)); // one request per dashboard stat
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(6)); // one request per dashboard stat, plus birthdays
   });
 
   it('DashboardScreen leaves an absolute logo URL alone', async () => {
@@ -45,7 +45,7 @@ describe('church logo URLs', () => {
     renderWithProviders(<DashboardScreen />);
 
     expect(logoUri()).toBe('https://cdn.example.com/logo.png');
-    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(5)); // one request per dashboard stat
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(6)); // one request per dashboard stat, plus birthdays
   });
 
   it('ChurchSettingsScreen loads the saved server-path logo from the API origin', async () => {
