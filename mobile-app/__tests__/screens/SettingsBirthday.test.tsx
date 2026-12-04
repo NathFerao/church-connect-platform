@@ -47,6 +47,15 @@ describe('SettingsScreen: birthday', () => {
     expect(screen.getByDisplayValue('Jun 15, 1990')).toBeTruthy();
   });
 
+  it('opens the picker when the birthday field is tapped anywhere on it', () => {
+    renderSettings({ birthDate: '1990-06-15' });
+    expect(screen.queryByTestId('birth-picker')).toBeNull();
+
+    fireEvent.press(screen.getByDisplayValue('Jun 15, 1990'));
+
+    expect(screen.getByTestId('birth-picker')).toBeTruthy();
+  });
+
   it('asks older sessions to sign in again and does not open the picker', () => {
     renderSettings();
     expect(screen.getByText('Sign out and sign in again to add your birthday.')).toBeTruthy();
