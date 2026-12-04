@@ -12,6 +12,8 @@ export interface User {
   phone?: string | null;
   bio?: string | null;
   avatarUrl?: string | null;
+  /** YYYY-MM-DD, or null when not set. Undefined for users stored before this field existed. */
+  birthDate?: string | null;
 }
 
 export interface Church {
