@@ -50,6 +50,14 @@ export class UserRepository extends BaseRepository<User> {
     });
   }
 
+  /** Active members of a church who have a birthday set. Only the fields the birthdays list needs. */
+  async findBirthdayMembers(churchId: string) {
+    return prisma.user.findMany({
+      where: { churchId, isActive: true, birthDate: { not: null } },
+      select: { id: true, firstName: true, lastName: true, avatarUrl: true, birthDate: true },
+    });
+  }
+
   async findByChurch(
     churchId: string,
     params?: PaginationParams,

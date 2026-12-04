@@ -56,6 +56,7 @@ In tests:
 | `api/churches.test.ts` | Church sign-up, branding settings, slug regeneration, super-admin management, cascade delete |
 | `api/content-display.test.ts` | Per-church display windows (days, 0 = no limit) for announcements, prayers, testimonies and events: defaults, admin-only changes, validation, server-side list filtering for every role, church isolation |
 | `api/users.test.ts` | Own profile and password, member list, creating members, activate/deactivate, roles (last-admin rule), assigning users by email, unassigned users |
+| `api/birthdays.test.ts` | Today's and next week's member birthdays (church-only, all roles, church isolation, inactive members excluded, no birth year exposed), 29 February and year-end rollover, own birthday in the profile, the "remind me later" snooze |
 | `api/upload.test.ts` | Logo upload, file type checks, permissions, serving the file |
 | `api/rate-limit.test.ts` | Failed-login limit (20 per 15 minutes) and API limit headers |
 | `unit/utils.test.ts` | Slugs, query parsing, response shapes, error classes, mobile OAuth redirect rules |

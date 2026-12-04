@@ -5,6 +5,7 @@ import { successResponse, parseQueryParams, SORTABLE_FIELDS } from '../utils/hel
 const USER_ROLES: string[] = ['SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'LEADER', 'MEMBER'];
 import bcrypt from 'bcryptjs';
 import { ConflictError, BadRequestError, ForbiddenError } from '../utils/errors';
+import { parseDateOnly } from '../utils/birthdays';
 
 export class UserController {
   private userService: UserService;
@@ -26,7 +27,7 @@ export class UserController {
   updateProfile = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const userId = req.user!.id;
-      const { firstName, lastName, email, phone, bio, avatarUrl, currentPassword, newPassword } = req.body;
+      const { firstName, lastName, email, phone, bio, avatarUrl, birthDate, currentPassword, newPassword } = req.body;
 
       if (newPassword) {
         if (!currentPassword) {
@@ -50,6 +51,8 @@ export class UserController {
         phone,
         bio,
         avatarUrl,
+        // Validated as YYYY-MM-DD by the route; null clears it, undefined leaves it alone
+        birthDate: birthDate === undefined ? undefined : birthDate === null ? null : parseDateOnly(birthDate),
       });
 
       res.json(successResponse(updatedUser, 'Profile updated successfully'));
@@ -85,6 +88,32 @@ export class UserController {
       });
 
       res.json(successResponse(members, 'Members fetched successfully'));
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  getBirthdays = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const churchId = req.user!.churchId;
+
+      if (!churchId) {
+        throw new ForbiddenError('You must be assigned to a church to see birthdays');
+      }
+
+      const date = typeof req.query.date === 'string' ? req.query.date : undefined;
+      const birthdays = await this.userService.getBirthdays(churchId, req.user!.id, date);
+
+      res.json(successResponse(birthdays, 'Birthdays fetched successfully'));
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  snoozeBirthdayPrompt = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.userService.snoozeBirthdayPrompt(req.user!.id);
+      res.json(successResponse(result, 'Reminder scheduled'));
     } catch (error) {
       next(error);
     }

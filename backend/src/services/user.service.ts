@@ -4,6 +4,25 @@ import { UserRepository, MemberFilters } from '../repositories/user.repository';
 import { NotFoundError, ForbiddenError, ConflictError } from '../utils/errors';
 import { PaginationParams, PaginatedResponse } from '../types';
 import { paginatedResponse } from '../utils/helpers';
+import {
+  daysBetween,
+  formatDateOnly,
+  nextBirthday,
+  parseDateOnly,
+  PROMPT_SNOOZE_DAYS,
+  todayUtc,
+  UPCOMING_WINDOW_DAYS,
+} from '../utils/birthdays';
+
+export interface BirthdayEntry {
+  id: string;
+  firstName: string;
+  lastName: string;
+  avatarUrl: string | null;
+  /** The next birthday as YYYY-MM-DD. */
+  nextBirthday: string;
+  daysUntil: number;
+}
 
 export class UserService {
   private userRepository: UserRepository;
@@ -23,7 +42,7 @@ export class UserService {
   }
 
   async updateProfile(userId: string, data: Partial<User>): Promise<Partial<User>> {
-    const allowedFields = ['firstName', 'lastName', 'email', 'phone', 'bio', 'avatarUrl'];
+    const allowedFields = ['firstName', 'lastName', 'email', 'phone', 'bio', 'avatarUrl', 'birthDate'];
     const updateData = Object.keys(data)
       .filter(key => allowedFields.includes(key))
       .reduce((obj, key) => ({ ...obj, [key]: data[key as keyof User] }), {} as Partial<User>);
@@ -38,6 +57,59 @@ export class UserService {
     const user = await this.userRepository.update(userId, updateData);
     const { password, ...userWithoutPassword } = user;
     return userWithoutPassword;
+  }
+
+  /**
+   * Today's birthdays and the following week's in the caller's church, plus the caller's
+   * own birthday and prompt snooze. Only names, photos and dates leave the server; no
+   * member's birth year or age is returned.
+   */
+  async getBirthdays(churchId: string, userId: string, dateOnly?: string) {
+    const today = (dateOnly && parseDateOnly(dateOnly)) || todayUtc();
+    const members = await this.userRepository.findBirthdayMembers(churchId);
+
+    const todayList: BirthdayEntry[] = [];
+    const upcoming: BirthdayEntry[] = [];
+    for (const member of members) {
+      if (!member.birthDate) continue;
+      const next = nextBirthday(member.birthDate, today);
+      const daysUntil = daysBetween(today, next);
+      if (daysUntil > UPCOMING_WINDOW_DAYS) continue;
+      const entry: BirthdayEntry = {
+        id: member.id,
+        firstName: member.firstName,
+        lastName: member.lastName,
+        avatarUrl: member.avatarUrl,
+        nextBirthday: formatDateOnly(next),
+        daysUntil,
+      };
+      (daysUntil === 0 ? todayList : upcoming).push(entry);
+    }
+
+    const byDaysThenName = (a: BirthdayEntry, b: BirthdayEntry) =>
+      a.daysUntil - b.daysUntil ||
+      a.firstName.localeCompare(b.firstName) ||
+      a.lastName.localeCompare(b.lastName);
+    todayList.sort(byDaysThenName);
+    upcoming.sort(byDaysThenName);
+
+    const me = await this.userRepository.findById(userId);
+    return {
+      date: formatDateOnly(today),
+      today: todayList,
+      upcoming,
+      me: {
+        birthDate: me?.birthDate ? formatDateOnly(me.birthDate) : null,
+        birthdayPromptSnoozedUntil: me?.birthdayPromptSnoozedUntil ?? null,
+      },
+    };
+  }
+
+  /** Hides the complete-your-profile prompt for a week. */
+  async snoozeBirthdayPrompt(userId: string): Promise<{ birthdayPromptSnoozedUntil: Date }> {
+    const until = new Date(Date.now() + PROMPT_SNOOZE_DAYS * 24 * 60 * 60 * 1000);
+    await this.userRepository.update(userId, { birthdayPromptSnoozedUntil: until });
+    return { birthdayPromptSnoozedUntil: until };
   }
 
   async getChurchMembers(

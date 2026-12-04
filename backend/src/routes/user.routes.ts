@@ -1,9 +1,10 @@
 import { Router } from 'express';
-import { body } from 'express-validator';
+import { body, query } from 'express-validator';
 import { UserController } from '../controllers/user.controller';
 import { authenticate, authorize } from '../middleware/auth';
 import { validate } from '../middleware/validation';
 import { validators } from '../utils/validators';
+import { isPlausibleBirthDate, parseDateOnly } from '../utils/birthdays';
 
 const router = Router();
 const userController = new UserController();
@@ -23,6 +24,10 @@ router.put(
     body('email').optional().isEmail(),
     body('currentPassword').optional().isString(),
     body('newPassword').optional().isLength({ min: 8 }),
+    body('birthDate')
+      .optional({ values: 'null' })
+      .custom((value) => isPlausibleBirthDate(value))
+      .withMessage('birthDate must be a real date (YYYY-MM-DD) between 1900 and today'),
     validate,
   ],
   userController.updateProfile
@@ -30,6 +35,22 @@ router.put(
 
 // Get all members in current user's church
 router.get('/church-members', userController.getChurchMembers);
+
+// Today's and the next week's birthdays in the current user's church
+router.get(
+  '/birthdays',
+  [
+    query('date')
+      .optional()
+      .custom((value) => parseDateOnly(value) !== null)
+      .withMessage('date must be a real date in YYYY-MM-DD format'),
+    validate,
+  ],
+  userController.getBirthdays
+);
+
+// "Remind me later" on the complete-your-profile prompt
+router.post('/me/birthday-prompt/snooze', userController.snoozeBirthdayPrompt);
 
 // Create a new member (church admin only)
 router.post(
