@@ -85,6 +85,7 @@ export default function LoginPage() {
           role: user.role,
           churchId: user.churchId,
           avatarUrl: user.avatarUrl || null,
+          birthDate: user.birthDate ? String(user.birthDate).slice(0, 10) : null,
         },
         jwt,
         churchMeta

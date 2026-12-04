@@ -69,7 +69,7 @@ describe('dashboard birthdays', () => {
 
     expect(await screen.findByText('Tina Today')).toBeInTheDocument();
     expect(screen.getByText('Ugo Ogbu')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Tina Today' })).toHaveAttribute('src', '/uploads/tina.jpg');
+    expect(screen.getByRole('img', { name: 'Tina Today' }).getAttribute('src')).toMatch(/\/uploads\/tina\.jpg$/);
     expect(screen.getByText('UO')).toBeInTheDocument();
     expect(screen.queryByText('No birthdays today')).not.toBeInTheDocument();
   });

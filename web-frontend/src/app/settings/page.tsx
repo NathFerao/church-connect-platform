@@ -31,6 +31,7 @@ export default function SettingsPage() {
     firstName: user?.firstName || '',
     lastName: user?.lastName || '',
     email: user?.email || '',
+    birthDate: user?.birthDate?.slice(0, 10) || '',
     currentPassword: '',
     newPassword: '',
     confirmPassword: '',
@@ -98,10 +99,13 @@ export default function SettingsPage() {
     }
     setSaving(true);
     try {
+      // Sent only when this session knows the birthday field (older sessions don't), so saving never clears it by accident
+      const birthDateKnown = user?.birthDate !== undefined;
       await api.put('/users/profile', {
         firstName: profileForm.firstName,
         lastName: profileForm.lastName,
         email: profileForm.email,
+        ...(birthDateKnown && { birthDate: profileForm.birthDate || null }),
         ...(profileForm.newPassword && {
           currentPassword: profileForm.currentPassword,
           newPassword: profileForm.newPassword,
@@ -110,7 +114,13 @@ export default function SettingsPage() {
       toast.success('Profile updated!');
       // Update local user state
       useAuthStore.setState({
-        user: { ...user!, firstName: profileForm.firstName, lastName: profileForm.lastName, email: profileForm.email },
+        user: {
+          ...user!,
+          firstName: profileForm.firstName,
+          lastName: profileForm.lastName,
+          email: profileForm.email,
+          ...(birthDateKnown && { birthDate: profileForm.birthDate || null }),
+        },
       });
       setProfileForm((f) => ({ ...f, currentPassword: '', newPassword: '', confirmPassword: '' }));
     } catch (error: any) {
@@ -237,6 +247,22 @@ export default function SettingsPage() {
                 <div>
                   <label className={labelCls}>Email</label>
                   <input name="email" type="email" value={profileForm.email} onChange={changeProfile} className={inputCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Birthday</label>
+                  <input
+                    name="birthDate"
+                    type="date"
+                    value={profileForm.birthDate}
+                    onChange={changeProfile}
+                    disabled={user?.birthDate === undefined}
+                    className={inputCls}
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {user?.birthDate === undefined
+                      ? 'Sign out and sign in again to add your birthday.'
+                      : 'Used for birthday celebrations at your church. Your age is never shown.'}
+                  </p>
                 </div>
               </div>
             </div>
