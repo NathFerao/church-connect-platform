@@ -132,10 +132,10 @@ export default function SettingsScreen({ navigation }: Props) {
       )}
 
       {/* Tabs */}
-      <View style={[styles.tabs, { backgroundColor: isDark ? '#374151' : '#F3F4F6' }]}>
+      <View style={[styles.tabs, { backgroundColor: c.surfaceMuted }]}>
         {([{ key: 'profile', label: 'Profile' }, { key: 'password', label: 'Password' }, { key: 'appearance', label: 'Appearance' }] as { key: ActiveSection; label: string }[]).map((tab) => (
           <TouchableOpacity key={tab.key}
-            style={[styles.tab, activeSection === tab.key && [styles.tabActive, { backgroundColor: isDark ? '#1F2937' : 'white' }]]}
+            style={[styles.tab, activeSection === tab.key && [styles.tabActive, { backgroundColor: c.background }]]}
             onPress={() => setActiveSection(tab.key)}>
             <Text style={[styles.tabText, { color: activeSection === tab.key ? primary : c.textSecondary },
               activeSection === tab.key && styles.tabTextActive]}>
@@ -198,7 +198,7 @@ export default function SettingsScreen({ navigation }: Props) {
               <Text variant="bodySmall" style={{ color: c.textSecondary }}>Easier on the eyes in low light</Text>
             </View>
             <Switch value={isDark} onValueChange={toggleDark}
-              trackColor={{ false: '#D1D5DB', true: `${primary}80` }}
+              trackColor={{ false: c.divider, true: `${primary}80` }}
               thumbColor={isDark ? primary : '#F3F4F6'} />
           </View>
           <Divider style={styles.rowDivider} />

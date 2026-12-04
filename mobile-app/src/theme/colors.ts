@@ -1,42 +1,44 @@
 /**
- * Static color tokens used inside StyleSheet.create() calls.
+ * Static colour tokens used inside StyleSheet.create() calls.
  *
- * For interactive component colours (buttons, chips, etc.) React Native Paper
- * reads from the PaperProvider theme, which is now built dynamically from the
- * church's branding in src/providers/ThemeProvider.tsx.
- *
- * These values are only used for background, text, and layout colours that
- * Paper doesn't control.
+ * Design: flat neutral surfaces, one accent (the church's primary colour, applied
+ * through useAppTheme / useChurchTheme), and hairline dividers instead of
+ * stacked, tinted cards. Keep colour use to the accent for active states,
+ * primary actions and links.
  */
 export const colors = {
-  // Brand — used as fallback before church data loads
+  // Brand: fallbacks used until the church's branding loads
   primary: '#4F46E5',
   secondary: '#7C3AED',
 
-  // Backgrounds
-  background: '#F9FAFB',
-  backgroundDark: '#111827',
-  surface: '#FFFFFF',
-  surfaceDark: '#1F2937',
+  // Light
+  background: '#FFFFFF',
+  surfaceMuted: '#F2F2F7',
+  text: '#1C1C1E',
+  textSecondary: '#6E6E73',
+  divider: '#E5E5EA',
 
-  // Text
-  text: '#111827',
-  textDark: '#F9FAFB',
-  textSecondary: '#6B7280',
-  textSecondaryDark: '#9CA3AF',
+  // Dark
+  backgroundDark: '#000000',
+  surfaceMutedDark: '#1C1C1E',
+  textDark: '#F2F2F7',
+  textSecondaryDark: '#98989F',
+  dividerDark: '#2C2C2E',
 } as const;
 
 /**
- * Helper — returns the right token set based on dark mode.
- * Use this in screens that need to respond to theme changes in StyleSheet.
+ * Helper: returns the right token set for the current mode.
+ * `surface` equals `background` on purpose: content sits flat on the page.
  */
 export function getColors(isDark: boolean) {
   return {
     primary: colors.primary,
     secondary: colors.secondary,
     background: isDark ? colors.backgroundDark : colors.background,
-    surface: isDark ? colors.surfaceDark : colors.surface,
+    surface: isDark ? colors.backgroundDark : colors.background,
+    surfaceMuted: isDark ? colors.surfaceMutedDark : colors.surfaceMuted,
     text: isDark ? colors.textDark : colors.text,
     textSecondary: isDark ? colors.textSecondaryDark : colors.textSecondary,
+    divider: isDark ? colors.dividerDark : colors.divider,
   };
 }
